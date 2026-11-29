@@ -1,0 +1,13 @@
+<resources>
+    <color name="bg">#101318</color>
+    <color name="panel">#171B22</color>
+    <color name="white">#FFFFFF</color>
+    <color name="text_dim">#C8CDD6</color>
+    <color name="text_hint">#6B7280</color>
+    <color name="green">#2ECC71</color>
+    <color name="red">#E74C3C</color>
+    <color name="accent">#4C8DFF</color>
+    <color name="panic">#C0392B</color>
+    <color name="btn_normal">#2A3140</color>
+    <color name="btn_active">#2E7D32</color>
+</resources>

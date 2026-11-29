@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">手机MIDI键盘</string>
+    <string name="dot">●</string>
+    <string name="panic">静音</string>
+    <string name="sustain">延音</string>
+    <string name="oct_down">八度 −</string>
+    <string name="oct_up">八度 +</string>
+    <string name="vel_mode_fixed">力度:固定</string>
+    <string name="vel_mode_touch">力度:触点</string>
+    <string name="status_connected">已连接:%1$s — 可在 DAW 中使用</string>
+    <string name="status_disconnected">未连接:插上数据线,下拉通知栏把 USB 用途切换为「MIDI」</string>
+    <string name="status_unsupported">此设备不支持 Android MIDI</string>
+    <string name="guide">用法:数据线连接电脑(纯充电线无效)→ USB 用途选「MIDI」→ 在 DAW 的 MIDI 输入里启用 Android USB Peripheral → 直接弹奏录入钢琴卷帘。卡音时点「静音」。</string>
+</resources>

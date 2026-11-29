@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@color/bg">
+
+    <!-- 状态行 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:paddingTop="5dp"
+        android:paddingBottom="2dp">
+
+        <TextView
+            android:id="@+id/statusDot"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/dot"
+            android:textSize="14sp"
+            android:textColor="@color/red" />
+
+        <TextView
+            android:id="@+id/statusText"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="6dp"
+            android:layout_marginEnd="6dp"
+            android:text="@string/status_disconnected"
+            android:textSize="11sp"
+            android:textColor="@color/text_dim"
+            android:maxLines="1"
+            android:ellipsize="end" />
+
+        <Button
+            android:id="@+id/btnPanic"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:textSize="11sp"
+            android:textAllCaps="false"
+            android:backgroundTint="@color/panic"
+            android:textColor="@color/white"
+            android:text="@string/panic" />
+    </LinearLayout>
+
+    <!-- 控制行(单行合并:八度 / 延音 / 力度 / 通道) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="2dp">
+
+        <Button
+            android:id="@+id/btnOctDown"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:textSize="11sp"
+            android:textAllCaps="false"
+            android:backgroundTint="@color/btn_normal"
+            android:textColor="@color/white"
+            android:text="@string/oct_down" />
+
+        <TextView
+            android:id="@+id/octLabel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="62dp"
+            android:gravity="center"
+            android:text="C3 – C5"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:textColor="@color/white" />
+
+        <Button
+            android:id="@+id/btnOctUp"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:textSize="11sp"
+            android:textAllCaps="false"
+            android:backgroundTint="@color/btn_normal"
+            android:textColor="@color/white"
+            android:text="@string/oct_up" />
+
+        <Button
+            android:id="@+id/btnSustain"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:textSize="11sp"
+            android:textAllCaps="false"
+            android:backgroundTint="@color/btn_normal"
+            android:textColor="@color/white"
+            android:text="@string/sustain" />
+
+        <Button
+            android:id="@+id/btnVelMode"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:textSize="11sp"
+            android:textAllCaps="false"
+            android:backgroundTint="@color/btn_normal"
+            android:textColor="@color/white"
+            android:text="@string/vel_mode_fixed" />
+
+        <SeekBar
+            android:id="@+id/velSeek"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="8dp"
+            android:max="127"
+            android:progress="100" />
+
+        <TextView
+            android:id="@+id/velLabel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="30dp"
+            android:gravity="center"
+            android:text="100"
+            android:textSize="11sp"
+            android:textColor="@color/text_dim" />
+
+        <Spinner
+            android:id="@+id/channelSpin"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="84dp" />
+    </LinearLayout>
+
+    <!-- 键盘(占据剩余全部高度) -->
+    <com.fanqu.tinymidikeys.ui.PianoView
+        android:id="@+id/piano"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginTop="2dp" />
+</LinearLayout>
