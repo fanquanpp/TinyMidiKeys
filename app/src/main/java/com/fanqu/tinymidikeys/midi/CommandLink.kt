@@ -7,8 +7,10 @@ import android.os.SystemClock
 /**
  * 手机 ↔ 电脑(MidiCompanion)控制协议链接层。
  *
- * 协议规范:TinyMidiKeys/docs/protocol.md(spec_version 1.0,号段 CC102-119,
+ * 协议规范:TinyMidiKeys/docs/protocol.md(spec_version 1.1,号段 CC102-119,
  * 命令通道 ch16 = 状态字节 0xBF;与 MidiCompanion/docs/protocol.md 同步维护)。
+ * v1.1 增量 = 新增 MCX-UDP 传输层(protocol §9)与 CC107 bit4(UDP 能力通告);
+ * 本层与传输无关,字节来自 USB(MidiEngine)或 WiFi(UdpLink)语义完全一致。
  *
  * 职责(docs/design.md §4.1):
  * - 接收方向字节流切帧:按状态字节还原完整消息、处理 running status
@@ -17,7 +19,7 @@ import android.os.SystemClock
  *   判定命令只看状态字节 0xBF(protocol §1);未知 CC 一律忽略(铁律 5);
  * - 电脑 → 手机命令表(protocol §3.2):CC102 网格档位回显 / CC103 BPM(值 + 40)/
  *   CC104 心跳(bit0-3 序号,bit5 试听位)/ CC105-106 协议版本 / CC107 feature
- *   掩码(v1.0 存而不议);108-111 保留忽略;
+ *   掩码(bit4 = UDP 能力,本端忽略不参与判定);108-111 保留忽略;
  * - 手机 → 电脑命令表(protocol §3.1):CC112 网格档位目标(绝对 0-9,发送前本地
  *   clamp)/ CC113 撤销 / CC114 休止 / CC115 试听开关(脉冲类只发 127)/
  *   CC117-119 心跳束(seq + 发送失败 bit4 + 键盘活动信息位 bit5);
@@ -26,8 +28,8 @@ import android.os.SystemClock
  * - 版本握手内嵌心跳:电脑 MAJOR 与本端不同 → 降级「仅音符」:忽略电脑状态集
  *   (CC102/103/107),存活集照常收发与判定(protocol §6)。
  *
- * 线程约定:实例方法全部要求主线程调用(MidiEngine 的 onMidiMessage 主线程回调
- * → processBytes;start/stop 挂在连接状态回调;按钮事件本身在主线程),内部无锁。
+ * 线程约定:实例方法全部要求主线程调用(MidiEngine/UdpLink 的 onMidiMessage
+ * 主线程回调 → processBytes;start/stop 挂在连接状态回调;按钮事件在主线程),内部无锁。
  */
 class CommandLink(
     private val transport: Transport,
@@ -77,7 +79,7 @@ class CommandLink(
         const val CC_RX_HEARTBEAT = 104  // 电脑心跳(存活集)
         const val CC_RX_MAJOR = 105      // 电脑协议 MAJOR(存活集)
         const val CC_RX_MINOR = 106      // 电脑协议 MINOR(存活集)
-        const val CC_FEATURE = 107       // feature 掩码(状态集,降级忽略)
+        const val CC_FEATURE = 107       // feature 掩码(bit4=UDP 能力通告,protocol §9.5;本端忽略)
 
         // ---- 心跳值位域 ----
         const val HB_SEQ_MASK = 0x0F       // bit0-3:序号(模 16 回绕)
@@ -87,10 +89,18 @@ class CommandLink(
 
         /** 网格表:1/x 四分音符,档位索引 0-9(design §6.1) */
         val GRIDS = intArrayOf(1, 2, 3, 4, 6, 8, 12, 16, 24, 32)
-        const val DEFAULT_GRID_INDEX = 5 // 默认档 1/8
+
+        /**
+         * 音符时值命名表(design §12.5):短式标签,与 PC 下拉长式同源一表;
+         * 索引 = CC112/CC102 取值域,与 GRIDS 一一对应,一字不动。
+         */
+        val GRID_LABELS = arrayOf(
+            "1/4", "1/8", "1/3", "1/16", "1/6", "1/32", "1/12", "1/64", "1/24", "1/128"
+        )
+        const val DEFAULT_GRID_INDEX = 1 // 默认档 1/8 音符 = 240 tick(design §12.5 对齐 X Studio)
         const val DEFAULT_BPM = 120
         const val PROTOCOL_MAJOR = 1
-        const val PROTOCOL_MINOR = 0
+        const val PROTOCOL_MINOR = 1 // v1.1:新增 UDP 传输层与 CC107 bit4(design §12.9)
 
         /** 心跳超时:2.5 秒无存活集判离线(ask 定稿;协议 §5.3 为 3s,此处收紧) */
         const val ALIVE_TIMEOUT_MS = 2500L
@@ -99,7 +109,9 @@ class CommandLink(
         private const val PULSE_ON = 127          // 脉冲类命令按下值;0 = 抬起,忽略
         private const val SEND_FAIL_WINDOW_MS = 1000L
 
-        fun gridLabel(index: Int): String = "1/${GRIDS[index]}"
+        /** 档位短标签(§12.5 表);越界防御:返回「?」而不是抛异常 */
+        fun gridLabel(index: Int): String =
+            if (index in GRID_LABELS.indices) GRID_LABELS[index] else "?"
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -255,7 +267,7 @@ class CommandLink(
                     emit()
                 }
             }
-            CC_FEATURE -> Unit      // v1.0 不启用新特性,存而不议
+            CC_FEATURE -> Unit      // feature 掩码:bit4=UDP 能力仅供展示诊断(protocol §9.5),本端忽略
             else -> Unit            // 未知 CC 一律忽略(铁律 5;含保留 108-111)
         }
     }

@@ -4,10 +4,10 @@
 
 > 本文档由架构设计阶段产出,存于 `MidiCompanion/docs/design.md`,并由仓库整理员
 > 复制一份到 `TinyMidiKeys/docs/design.md`。配套协议规范见同目录 `protocol.md`
-> (spec_version 1.0,两仓库同步维护)。**整理员复制后应运行
+> (spec_version 见该文档头部,两仓库同步维护)。**副本同步纪律:TinyMidiKeys/
+> 副本仅在文件头多两行出处说明,正文与主本逐字一致;每次修订后运行
 > `diff MidiCompanion/docs/design.md TinyMidiKeys/docs/design.md`(protocol.md 同)
-> 校验两份完全一致**——本轮未核对副本:TinyMidiKeys/docs/ 尚不存在,MidiCompanion/
-> 目前仅含 docs/(评审指出,如实记录)。
+> 校验,差异应只剩该出处头**(v2 迭代轮已按此校验并同步,2026-11-30)。
 > 两仓库均采用 **MIT** 许可(LICENSE 由仓库整理员生成)。
 
 ---
@@ -37,7 +37,7 @@
 - WinMM 一次只允许一个程序持有 MIDI 输入设备(本机 25H2 新栈实测多客户端可行,
   但这是红利不是前提,设计不依赖);
 - 电脑可用 midiOut 打开同一设备的输出方向向手机发消息(实测 midiOutOpen 双开成功;
-  shortMsg 空口投递未验证,见 protocol.md §9)。
+  shortMsg 空口投递未验证,见 protocol.md §10)。
 
 与旧方案的关系:TinyMidiKeys/README.md 提到的 `tools/midi_bridge.py` + loopMIDI
 保活桥是**历史方案**(本机无 loopMIDI,该 tools/ 目录也不存在——实测
@@ -288,12 +288,15 @@ Python 时钟(避免回调→队列→消费的延迟偏移)。
   光标永远落在边界上、不悬在格中);
 - **未决群组的 target 与锁定长度保持打开时的值**(跨切网格的长按不重排,
   极端边界,如实文档化);
-- **切网格占格碰撞(评审补充)**:floor 可能把 A 拉回到某未决群组 target 之上,
+- **占格碰撞(评审补充,非仅切网格路径)**:切网格 floor 对齐(本节)、单击定位
+  回退(§6.4 允许 A 任意回退)与 undo 恢复 A(§6.1)都可能把 A 拉回到某未决
+  群组 target 之上,
   此时新开群组的 target 会撞上未决群组即将提交的格、经 §6.4 整格替换静默删掉
   刚提交的组。规则:新群组占格前检查 target 是否与任一未决群组的
   `[target, target+lockedLen)` 重叠;重叠则 target 顺延到「被占群组 target +
   lockedLen」之后第一个未占用格,`A` 同步落到 `target + 新 lockedLen`;
-  未决群组自身永不重排。仅切网格回退后才可能触发,--selftest 断言此角落;
+  未决群组自身永不重排。以上三条 A 回退路径均可触发,--selftest 断言三条触发
+  路径(切网格/单击定位/undo)的碰撞顺延;
 - 手机 CC112 发目标档(发送前本地 clamp 0-9,属合法域内行为);电脑端**合法域
   0-9,域外值(10-127)一律忽略、不钳位**(protocol.md §3.1:保留域是未来
   MINOR 的扩展路径,钳位会误读新语义);电脑端网格下拉与 CC112 同一入口。
@@ -342,7 +345,7 @@ Python 时钟(避免回调→队列→消费的延迟偏移)。
 ├────────┬───────────────────────────────────────────────────┤
 │ 键盘列 │ 主网格区:横向无限滚动;高亮竖线=光标A+当前格底色  │
 │ w64px  │ 音符=主色圆角条;幽灵音=同色40%虚线(按下中/窗口内)│
-│ 竖排   │ 音高范围 C2..C6(60 行)纵向滚动,默认居中 C4      │
+│ 竖排   │ 音高范围 C2..C6(49 行)纵向滚动,默认居中 C4      │
 │ C3-C5  │ 键盘列画满可见音域,C3–C5(手机区)加亮描边;点按试听│
 ├────────┴───────────────────────────────────────────────────┤
 │ 力度条 h28(预留,首版可留白)                              │
@@ -408,7 +411,8 @@ LOG_PATH = "C:/Users/fanqu/Desktop/MIDI/MidiCompanion/companion_log.txt"  # 字�
 - `python companion.py --selftest` → **纯逻辑自测,退出码 0=通过**:只 import
   link/engine/smf(不 import PySide6/winmm),断言覆盖:网格换算与切网格光标
   对齐、和弦窗口状态机(和弦含错开松键=最后 off 提交、滑音、同音重复、连按、
-  **长按重叠=多未决群组提交顺序与落位**、切网格占格碰撞顺延、替换、休止、
+  **长按重叠=多未决群组提交顺序与落位**、占格碰撞顺延(切网格回退/单击定位
+  回退/undo 恢复 A 三条触发路径)、替换、休止、
   undo/redo 含重做栈清空、vel0=NoteOff)、协议编解码(seq 回绕、未知 CC 忽略、
   **MAJOR 降级时存活集仍判定在线**、feature 门控、**CC112 域外值忽略不钳位**、
   CC123=全音结束触发未决群组提交)、SMF 往返(临时文件在系统
@@ -459,7 +463,7 @@ GPL 项目一律只参考思路不碰代码(本设计未引用 GPL 来源)。
 
 ## 11. 风险与未验证项(如实)
 
-1. **电脑→手机方向未验证**(protocol.md §9):手机端接收代码未写;调研曾实测
+1. **电脑→手机方向未验证**(protocol.md §10):手机端接收代码未写;调研曾实测
    向手机 midiOutShortMsg 返回 rc=11(向 GS synth rc=0),根因未定位。
    实现期第一步就是端到端联调;降级方案已定:回显失效时手机降级纯本地控制,
    主工作流(手机→电脑)不受影响。
@@ -473,3 +477,543 @@ GPL 项目一律只参考思路不碰代码(本设计未引用 GPL 来源)。
 5. 和弦窗口 90ms 为定稿值;若联调发现手机触控→WinMM 抖动导致和弦误分格,
    调整区间 80-120ms 属 MINOR 参数变化(不改协议)。
 6. X Studio 只导音符不导歌词——歌词流程明确不在本方案内(用户已定)。
+
+---
+
+## 12. v2 迭代规格(2026-11-30 定稿)
+
+> **范围**:用户实测反馈驱动的第 2 轮迭代(诉求编号 R1-R11)。基线 = v1.0 已真机
+> 验证的 USB 双向协议、步进引擎与卷帘(§1-§11 不变)。
+> **版本矩阵**:协议 spec_version **1.0 → 1.1**(MINOR+1,为何不升 MAJOR 见
+> §12.9);MidiCompanion **1.0.0 → 1.1.0**;TinyMidiKeys **1.1(versionCode 2)→
+> 1.2(versionCode 3)**。本轮代号 "v2" 指**设计迭代轮次**,不是协议 MAJOR——
+> 协议按铁律只允许 MINOR 增量(见 §12.9 的论证,任务书"升 v2"按
+> "协议版本握手按既有规范"约束执行)。
+> **行号引用**:除注明外均为 2026-11-30 本轮对两仓库工作区 Read/grep/sed 实测;
+> 少数标注(盘点)的条目来自上一轮盘点结果(已抽查核对其关键行)。
+> **调研支撑**:WiFi/蓝牙/音源选型与 UDP 真机实测记录(本轮调研,实测数据已并入
+> §12.6)、简谱导出 `docs/research/jianpu-export.md`、LMMS 评估
+> `docs/research/lmms-evaluation.md`(只调研不实施,§12.8)。
+> **验收标准**:每节末附可执行检查点,§12.10 为汇总索引;联调顺序建议
+> §12.1 → §12.2-12.4 → §12.5 → §12.6 → §12.7。
+
+### 12.0 实现轮落地清单(评审第三轮新增;设计轮产出 = 本文档,代码未改)
+
+**状态如实声明**(评审员第三轮 git status 核实,与本设计轮一致):v2 全部代码
+改动**尚未落地**——R9(app.py:82-84 is_open 早退仍在、winmm.py:190-194 无
+invalidate()、输出方向 app.py:126-127 / :169-177 / :660-662 未修)、R3(无
+ensure_gs,grep 0 命中;文案 app.py:429-431 未改;试听/预览仍发 ch1)、R5
+(MainActivity.kt:182 未修)、R6/R7/R8 剩余项均未动。**本 ask(迭代设计轮)的
+产出物是设计文档;代码落地与 §12.1-R9 验收 1-5、§12.4 验收的执行属实现轮与
+联调轮**,按下表清单直接施工(行号 = 评审员第三轮核验 + 本轮复核合并):
+
+| 项 | 文件:入口(实测) | 改动 |
+|---|---|---|
+| R9 输入 | app.py:82-84;winmm.py:190-194 | 去 is_open 早退 → 健康校验;新增 invalidate() |
+| R9 输出 | app.py:126-127 / :169-177 / :653-663 | attach 早退改校验;心跳连续 2 次失败 → close + 按名重开 |
+| R3 | app.py:153-170(封装 ensure_gs)/ :425-439 / :429-431 文案 / :524-528 | 惰性开 GS + 文案改 + 预览前置 ensure |
+| M4(§12.4-3) | app.py:241 / :243 / :260-263 / :437 / :639 / :566 / :621-625 | Audition 全轨 ch2 化 + stop 去 gs_all_notes_off;monitor 关/离线 = 先 stop 再 _send_all_notes_off_all |
+| R5 | MainActivity.kt:182 | GRIDS.indices.map { gridLabel(it) } |
+| R2 | PianoView.kt onDraw(:92-117)/ rebuildGeometry(:75-90) | 白键全标注 + 黑键 C#4(阈值 40dp) |
+| R6 | roll.py:471-525;engine.py:21;app.py:56-57 / :339;CommandLink.kt:90 / :93 / :102 + 头注释;companion.py 自测构造(:271-:659) | 见 §12.5 影响清单 |
+| R7 | 新增 udp_link.py / UdpLink.kt;AndroidManifest 补 INTERNET | 见 §12.6 / protocol.md §9 |
+| R8 | companion.py:26-31;assets/make_ico.py(未建);README(无 netsh 命令) | 见 §12.7(评审提醒勿漏) |
+
+实现轮完成后按 §12.10 验收索引逐条执行。§12.7 验收 1(换目录启动)在
+BASE_DIR(companion.py:26-30)/ APP_VERSION(:31)/ make_ico.py / README 落地前
+不可达(评审第三轮实测:dist --selftest exit 0 ×2、build_exe.bat 仓库根重跑
+exit 0,均为 v1.0.0 产物基线,与 §12.7 记载一致)。
+
+### 12.1 缺陷修复(本轮必修:R5 / R9)
+
+#### R5:手机点击 1/xx 档位显示控件必崩
+
+- **现象**(用户实测):点击卷帘控制行的档位显示控件(非 ± 按钮)应用崩溃。
+- **根因**(已静态定位,无需 logcat):`MainActivity.kt:182`
+  `val labels = CommandLink.GRIDS.map { CommandLink.gridLabel(it - 1) }.toTypedArray()`
+  —— `it` 遍历的是 GRIDS 的**分母值** `[1,2,3,4,6,8,12,16,24,32]`(CommandLink.kt:89),
+  `it-1` 却被当作**下标**传给 `gridLabel`(CommandLink.kt:102
+  `fun gridLabel(index: Int): String = "1/${GRIDS[index]}"`)。分母 12/16/24/32 →
+  下标 11/15/23/31,超出 `GRIDS.size=10` → `ArrayIndexOutOfBoundsException`;
+  异常发生在构造 labels 数组阶段、`AlertDialog.show()` 之前,故点击必崩
+  (入口 `MainActivity.kt:89 lblGrid.setOnClickListener { showGridPicker() }`)。
+  附带缺陷:即使不崩,分母 6/8 也会被错标成 "1/8"、"1/16"(把稀疏分母当稠密下标)。
+- **修复**:`CommandLink.GRIDS.indices.map { CommandLink.gridLabel(it) }.toTypedArray()`;
+  `link.onGridPick(which)`(CommandLink.kt:327-332)的 which 本就是弹窗条目序号 =
+  GRIDS 下标,无需改。标签文案随 §12.5 的音符时值命名表同步替换。
+- **验收(手机)**:
+  1. 装新版 debug 包(构建命令见 §2.1),USB 在线时点 1/xx 显示控件 → 弹出 10 项
+     直选列表,**不崩**;
+  2. 逐项选择 → 电脑网格下拉与手机回显(CC102)同步;± 按钮与域外忽略路径
+     (protocol.md §3.1)不回归。
+
+#### R9:USB 重枚举后 WinMM 输入句柄僵死
+
+- **现象**(用户实测,上轮遗留):手机 USB 重枚举后电脑端收不到任何输入,只能重启进程。
+- **根因**(已定位):`app.py:82-84` `poll_devices` 开头
+  `if self.midi_in.is_open: return` 早退;`winmm.py:190-194`
+  `is_open = handle is not None` 只查内存句柄;重枚举时 `MIM_CLOSE` 回调不触发
+  (用户实测),于是现有兜底链(`app.py:109-110` 入队标记 → `_drain`
+  app.py:538-543 → `close_input` app.py:113-118)整条死路,句柄永不重开。
+- **修复**(轮询改校验设备数量/名称,不依赖 is_open;所需原语
+  `midi_in_count`/`midi_in_names` 已备好于 winmm.py:136-152):
+  1. `poll_devices`(1 s 轮询,app.py:374-377,POLL_MS=1000 app.py:51)去掉
+     is_open 早退,改为**健康校验**:`names = winmm.midi_in_names()`;健康 ⇔
+     `len(names) > 0 and self.in_name in names`(in_name 记录于 app.py:70/90);
+  2. 不健康 → 日志 `midiIn stale (re-enum?), in_name=…` → winmm.py 新增
+     `invalidate()`:`midi_in.close()` 尽力调用(rc 忽略)并强制 `handle=None`,
+     随后同一 tick 内按名称优先重开(`names.index(self.in_name)`,查不到则 dev 0);
+  3. **输出方向同修(评审 M2)**:midiOut 句柄与 midiIn 同属被替换的 USB 设备
+     实例,重枚举后同样失效且现状永不自愈——`attach_phone_out` 在
+     `phone_out.is_open` 时早退(app.py:126-127),`send_phone` 只计失败
+     (app.py:171-177),`_heartbeat` 失败仅写日志(app.py:660-662),无任何重开
+     路径 → 重枚举后心跳/CC102/CC103 回显发不出去,手机按 ALIVE_TIMEOUT_MS
+     2.5 s(CommandLink.kt:97)判电脑离线、卷帘控制行隐藏,遥控全失效。规格:
+     phone_out 健康校验 = 轮询时 `winmm.midi_out_names()` 不含原设备名,或心跳
+     连续 2 次发送失败 → `phone_out.close()` + 按 `find_out_device(in_name)`
+     重开(重开目标仍以输入设备名为锚,与 attach 现状一致 app.py:129-132;
+     原语 midi_out_names/find_out_device 已备好于 winmm.py:155/168);
+  4. **重开护栏(评审建议采纳)**:无设备时(`midi_in_count() <= 0` / 输出枚举
+     为空)跳过重开、仅在状态翻转时记一条日志(保留 app.py:84-85 现状
+     `num <= 0` 早退语义),防每秒 open failed 刷屏 companion_log.txt;
+  5. 关闭/重开只发生在 Qt 定时器线程(与现状一致),WinMM 回调线程纪律不变
+     (protocol.md §8);绝不因修复引入"释放设备"的新路径——设备仍在时永久持握
+     原则(§1)不破;
+  6. `preferred_in_id` 语义保留。
+  (M2 的输出方向僵死为同一根因的代码路径推断,本轮未真机复测,如实标注——
+  验收第 5 条即为此而设。)
+- **验收(两端联调)**:
+  1. 手机 USB-MIDI 模式连接、companion 运行、音符正常入库(基线);
+  2. 手机切走 USB 模式再切回(MIUI:`svc usb setFunctions`,单一 midi 自动带 adb)
+     → **3 s 内**日志出现 stale + reopen 行,弹琴音符重新入库,无需重启进程;
+  3. 完全拔线 → 状态离线(protocol.md §5.3 清理语义照旧);重插 → 自动重开;
+  4. USB 全程不动时行为零变化(回归门);
+  5. **重枚举后输出方向恢复(评审 M2)**:步骤 2 重枚举后,手机卷帘控制行
+     3 s 内重新出现(电脑心跳恢复可达),电脑改网格 → 手机 1/xx 显示随 CC102
+     回显更新;拔线期间日志无逐秒刷屏(护栏生效)。
+
+### 12.2 电脑端卷帘 UI(R1)
+
+改动点全部在 roll.py/app.py(行号为 2026-11-30 实测):
+
+1. **键盘列加大 + 全音名**(用户诉求;X Studio 的 C-only 惯例被 ask 显式覆盖):
+   - `KEY_W` 64→80(roll.py:22;X Studio 键盘列约 78px/1707px 截宽);
+   - 白键逐键标注「音名字母 + 八度号」(C4/D4/E4/…,八度约定 `pitch//12-1` 与现状
+     一致,roll.py:180);
+   - 黑键同样标注(`C#4` 式,ASCII `#`),字号约白键的 0.75×,黑底用提亮灰
+     (建议 0xFF9AA0AA);若实现时拥挤,允许常量 `SHOW_BLACK_LABELS = False` 一键关
+     (白键全标注为硬性验收项,黑键标注为可选);
+   - 绘制入口:`_ensure_bg` 键盘列段 roll.py:164-182(现状仅 `pitch % 12 == 0` 时
+     标 "C{oct}",roll.py:177-181,Segoe UI 7 号)。
+2. **键盘列随滚动跟随(根因修复)**:`_ensure_bg` 的 QPixmap 缓存键只含
+   `(width, height)`(roll.py:145-146),scroll_x/scroll_y 被烘焙进背景——滚轮
+   纵移(roll.py:465-466)与 follow_cursor(roll.py:127-139)改滚动后背景全是
+   陈旧像素,这就是「卷帘键盘不跟随滚动」的直接根因(盘点与本轮读码一致)。
+   **修复:缓存键加入 `(scroll_x, scroll_y)`**;全量重绘实测 1.19ms(§3),预算
+   充足;键盘列改每帧绘制亦可,验收不看实现。
+3. **垂直滚动条**:主网格区右缘加 QScrollBar,与 scroll_y/max_scroll_y 双向同步
+   (滚轮/拖拽/follow_cursor 更新滑块;拖滑块更新 scroll_y 并重绘);水平滚动条
+   列 P2(滚轮横移已有,roll.py:468-469)。样式参照 X Studio 双轴滚动条。
+4. **垂直自动跟随与手动滚动冲突的仲裁(评审 M5,必读)**:现状 follow_cursor 在
+   locate/undo/redo/rest/方向键后都把 scroll_y 拉回编辑行居中(roll.py:135-138),
+   而手动 Shift+滚轮纵移(roll.py:464-465)不抑制跟随——用户手动滚到别的音区看
+   内容,下一次空格/撤销/单击定位立即被拽回;v2 新增拖滚动条路径后冲突面更大。
+   规格:RollView 新增 `suppress_follow` 标志——**置位**:手动纵向滚动(Shift+
+   滚轮、拖垂直滚动条);**解除并跟随**:录入提交(和弦 commit)/休止/撤销/重做/
+   切网格这类改变数据或光标格位置的操作;**不解除(纯导航不拽)**:←/→ 定位、
+   ↑/↓ 移行、单击空白定位。follow_cursor 的横向跟随不受该标志影响(横向维持
+   现状语义)。此条让验收第 6 条可客观判定。
+5. **resize 全适配**:新增 `RollView.resizeEvent`:重钳 scroll(roll.py:122-125
+   `_clamp_scroll` 已有)、失效背景缓存、update();不允许越界绘制/滚动区错位
+   (现状无任何 resizeEvent,MainWindow.resize(1280,760) app.py:281,实测)。
+6. **工具栏统一**(用户诉求「按钮大小不一」):现状 app.py:299-357 文本 QAction
+   (新建/打开/保存/撤销/重做/休止/导出 MID)与 QCheckBox(监听)/QPushButton
+   (试听)/QComboBox/QSpinBox 混排、无任何尺寸统一(实测;全文件仅
+   app.py:313-314 一处 setShortcut、app.py:714-717 _make_label)。改为:
+   动作类统一 QToolButton(固定高 28、min-width 一致、统一 QSS 含 hover 态),
+   监听/试听改 checkable QToolButton,下拉/SpinBox 固定高 26;分组加分隔线
+   (文件 | 编辑 | 监听/试听 | 网格 | BPM | 拍号 | 导出 | 手机状态),
+   对齐 X Studio「等尺寸钮 + 组间竖分隔线」惯例。
+7. **细节打磨**:配色沿用 §7.3 色板;间距统一;悬停态 QSS;整体对照 X Studio
+   截图观感。行底色双灰/C 粗线/标尺刻度/右键删音等已定版项不动。
+
+**验收(电脑,可执行)**:
+1. 纵向滚轮 → 键盘列音名与行底色逐像素跟随,无残影(旧版必现的错位消失);
+2. 连续录入使编辑行越过视口上下缘 → 键盘列与视口自动跟随(follow_cursor 路径,
+   roll.py:127-139);
+3. 窗口从 1280×760 拖到极小/极大 → 无越界、无错位,滚动自动钳位;
+4. 工具栏全部控件等高(目测 28px 档),悬停有反馈;
+5. 每个白键可见「字母+八度」标注(黑键标注按实现开关,不强制);
+6. **跟随仲裁(评审 M5)**:手动滚到低音区后按空格(休止)→ 视口自动跟随回
+   编辑行;手动滚离后按 ←/→ 或单击空白定位 → 视口**不**被拽回(suppress_follow
+   状态可判定);拖垂直滚动条到底再录入提交 → 跟随恢复。
+
+### 12.3 手机端琴键全音名(R2)
+
+- 现状(实测):PianoView 白键仅 `i % 7 == 0` 画 "C{oct}"(PianoView.kt:102-109),
+  黑键循环完全无文字(PianoView.kt:112-116);labelPaint 于 PianoView.kt:60-63
+  (灰 0xFF8A8F98),字号 `keyWidth*0.22` 设于 rebuildGeometry(PianoView.kt:89);
+  `keyWidth = w/15`(PianoView.kt:81),黑键宽 `bw = keyWidth*0.62`
+  (PianoView.kt:83,实测更正:初版写 :85),黑键高 0.62h(PianoView.kt:82)。
+- 规格:
+  1. **白键逐键标注** `C/D/E/F/G/A/B + 八度号`(如 C4),位置沿用现有底部基线
+     (PianoView.kt:104-108),八度约定 `note/12-1` 不变(与电脑卷帘一致);
+  2. **黑键标注** `C#4` 式(ASCII # + 八度),字号 `keyWidth*0.16`,画在黑键矩形
+     内底部,颜色提亮(建议 0xFF9AA0AA);降级阈值可判定(评审建议采纳):当
+     `keyWidth × density < 40dp` 时黑键降级为只标 `#字母`(不带八度;验收下限:
+     黑键有可见区分标注,不强制带八度;K60U 实机 15 白键横屏远超该阈值,不触发);
+  3. 布局不拥挤:标签在 onDraw 内绘制,不参与触控 hit-test;25 键横屏(15 白键)
+     keyWidth 充裕,不改键数/键宽/触控逻辑(§4.9 的 PianoView 零改动纪律按需
+     放宽到「仅 onDraw/labelPaint 增量」,多点触控/滑动换键/力度映射不动)。
+- **验收(手机)**:真机截图检查:两个八度 25 键内全部白键显示「字母+八度」、
+  全部黑键显示升号名;八度交界(C3/C4)标注正确无重叠;多点触控、滑动换键、
+  力度不变(回归)。
+
+### 12.4 声音(R3)与休止(R4)
+
+**R3 声音——发声全部由电脑端承担,本轮实现;手机本地音源只评估(结论:不做)。**
+
+现状缺口(全部实测):
+- 直通转发代码**已存在**:任意通道音符 monitor_on 时 send_gs(app.py:558-559)、
+  CC64 延音(:573-575)、CC123 清理(:563-568);手机离线自动关监听
+  (app.py:636-643,实测 `chk_monitor.setChecked(False)`);
+- 真正缺口:①GS 音源不自动打开——电脑琴键预览 `_preview_note`(app.py:524-528)
+  直接 send_gs,而 send_gs 在 gs_out 未开时静默跳过(app.py:178-181)→ 不开监听
+  时点琴键无声;②监听开关 `_toggle_monitor`(app.py:425-439)打开失败弹窗后
+  **永不自动重试**(open_gs docstring app.py:150-152 明文);③monitor 默认 False
+  (app.py:285)。
+
+规格:
+1. 新增 `ensure_gs()` 惰性开音源(封装 open_gs app.py:153-170):在
+   ①监听开关 ON(现路径)与 ②电脑琴键预览 `_preview_note` 发声前 两个入口调用;
+   gs 已开直接返回 True;
+2. 失败 UX 分级:监听开关路径保留现有 QMessageBox(GS 独占提示,app.py:427-432),
+   **文案同步改(评审建议采纳)**:现文案「监听已关闭,不会自动重试」
+   (app.py:429-431)与本规格「不闩死」矛盾,改为「GS 打开失败(可能被其他
+   程序占用);稍后重试或先关闭占用程序」;预览路径失败只走状态栏提示
+   (「GS 打开失败(独占占用),反馈声不可用」),不弹窗;不闩死——每次
+   ensure_gs 再试(open_gs 本身一次一试,不循环重试,遵守 §11.2 独占纪律);
+3. **三轨共用 GS 句柄的冲突仲裁(评审 M4;第三轮评审修订,消除规格自相矛盾)**:
+   监听直通(app.py:558-559)、试听回放(app.py:260-264)、琴键预览
+   (app.py:524-528)现都发 ch1(0x90/0x80)同一 GS 句柄——两个冲突:①监听
+   开着时,手机同 pitch 的 NoteOff 会掐掉试听/预览正在响的音(同通道同音);
+   ②monitor 关/手机离线路径的 gs_all_notes_off(app.py:437、639)会灭掉正在
+   播放的试听音,而 Audition 定时器未停(app.py:237-247 只在 stop 里清
+   _sounding),后续事件继续发,行为不可预期。v2 规格(逐条可施工):
+   a. **Audition 全轨改 ch2**:start/_tick/stop 中的 0x90/0x80(app.py:241、
+      :260-263)全部改 0x91/0x81;**琴键预览同改 ch2**(_preview_note
+      app.py:524-528 发 0x91/0x81);监听直通保持手机原始通道(protocol.md §1
+      任意通道);
+   b. **audition.stop() 只清 ch2(评审第三轮 ②)**:stop 现逐音发 0x80 并调
+      gs_all_notes_off(app.py:243 实测)——ch2 化后逐音清理改 0x81,并
+      **移除 :243 的 gs_all_notes_off 调用**(否则监听 ON 时停止试听会以
+      CC123+CC64 清 ch0,把监听直通挂音灭掉,违反「清理不越通道域」);stop
+      后监听域(ch0 及手机实际通道)不受影响;
+   c. **监听域定义(评审第三轮 ③)**:监听直通转发手机**任意通道**
+      (protocol.md §1),故监听域 = 全部 16 通道;
+   d. **monitor 关/手机离线的清理顺序**:先 `audition.stop()`(清 ch2 + 停
+      定时器)→ 再 **`_send_all_notes_off_all()`(16 通道 CC123+CC64=0,复用
+      现有 app.py:621-625)**——兜底覆盖非默认通道挂音,不产生「灭了播放中
+      试听音但定时器还在发」的悬空态;
+   e. **现状更正(评审第三轮 ①)**:初版「gs_all_notes_off 自身保持全通道
+      CC123 兜底不变」与现状不符,废除——实测 gs_all_notes_off **仅发 ch0**
+      (app.py:183-187 调 send_all_notes_off(0)/send_sustain_off(0),
+      winmm.py:260-265 默认 channel=0);16 通道扫描是独立的
+      _send_all_notes_off_all(app.py:621-625,现仅 panic 路径 app.py:566
+      调用);本条 d 即把该 16 通道扫描复用到监听清理路径;panic 路径(:566)
+      语义不变;
+4. 监听语义不变:ON = 手机任意通道音符 + CC64 + CC123 即时转发 GS(不等提交);
+   OFF/手机离线 = 上述通道域清理(§6.6);
+5. **手机本地音源评估(只评估,不实施)**:FluidSynth Android(NDK+CMake 交叉
+   编译 + SF2 资产 + AAudio 回调自写)与 Sonivox eas-midi(murkymark/eas-midi,
+   AAR+JNI,内嵌音色免 SF2)两条路径均需 NDK,违反 TinyMidiKeys「零第三方依赖」
+   原则(app/build.gradle 注释明示);触发条件 = 用户明确提出「没连电脑也要能
+   弹着玩」时启动 v0.3 计划,首选 Sonivox 路径。
+
+**验收(两端联调)**:
+1. 电脑:不开监听,点键盘列任一白键 → GS 即刻发声(反馈声);
+2. 手机经 USB 在线,电脑勾选监听 → 手机按键即响(不等提交)、抬手即停;
+   手机延音(CC64)在监听模式有效;
+3. GS 被其他程序占用:开监听 → 弹窗并回落;点琴键 → 状态栏提示,不崩;
+4. 手机离线 → 监听自动关闭 + 挂起音释放(app.py:636-643 现状,回归验证);
+5. **叠加不互掐(评审 M4,按第三轮修订验收)**:监听 ON、手机按住音的同时按
+   Enter 试听 → 试听音(ch2)不被手机 NoteOff 掐断;停止试听(再次 Enter /
+   自然结束)→ 只清 ch2,监听直通挂音(手机实际通道)不被灭、监听不中断;
+   关监听/手机离线 → 先停试听再 16 通道 CC123+CC64=0(_send_all_notes_off_all),
+   任意通道无残留挂音、无悬空定时器。
+
+**R4 休止——链路已全通,本轮确认 + 易用性收尾。**
+现状(全部实测):布局按钮 activity_main.xml:136-150;
+`btnRest.setOnClickListener { link.onRest() }`(MainActivity.kt:91)→
+`onRest()` 发 CC114=127(CommandLink.kt:339-341,canCommand 门控)→
+link.py:114 解码 → app.py:614-616 `_rest()`(app.py:404-407)→
+`engine.rest()`(engine.py:228-235:A += gridLen 并入撤销栈);电脑 Space 同效
+(roll.py:474-478);卷帘行离线时**整行隐藏**(rollRow GONE,MainActivity.kt:198,
+实测更正:非置灰),降级时才逐钮置灰(MainActivity.kt:201-204)——离线不可见不可用
+= 正确语义:休止必须推进电脑端引擎。
+收尾项:
+1. 按钮 tooltip/长按提示统一文案「空占一格,光标推进」;
+2. 电脑端休止视觉反馈确认:光标高亮列右移一格(opPerformed "rest" →
+   follow_cursor,roll.py:474-477);格内休止记号图形列 P2 可选,不影响数据;
+3. 撤销闭合:手机撤销(CC113)与电脑 Ctrl+Z 都能撤销休止(rest 已入撤销栈,
+   engine.py:231-234)。
+
+**验收**:
+1. 手机在线点「休止」→ 电脑光标推进一格、无音符;
+2. 手机「撤销」→ 光标退回;电脑 Ctrl+Z 同效;
+3. 手机离线时卷帘控制行整行隐藏不可点(MainActivity.kt:198 GONE;降级才逐钮置灰
+   MainActivity.kt:201-204——措辞按实测更正,回归)。
+
+### 12.5 X Studio 对齐(R6)
+
+**网格语义:改标签不改数据/协议**(调研结论,逐档换算已核):
+两端同显 "1/8" 但物理格长差 4 倍——本项目 GRIDS 含义「每拍 x 格」
+(engine.py:20 注释、grid_len=PPQ//x engine.py:30-36),X Studio 的 "1/8 音符"
+是音符时值命名(=每拍 2 格 = 本项目索引 1)。**修标签**:档位索引与 CC112/CC102
+取值域一字不动(GRIDS、engine.set_grid、protocol.md §3.1 语义全不变),仅把
+`_grid_label`(app.py:56-57)与 `CommandLink.gridLabel`(CommandLink.kt:102)
+换成两端共用的音符时值命名表:
+
+| 索引(CC112/CC102) | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| GRIDS(每拍格数) | 1 | 2 | 3 | 4 | 6 | 8 | 12 | 16 | 24 | 32 |
+| 新标签·短式(手机) | 1/4 | 1/8 | 1/3 | 1/16 | 1/6 | 1/32 | 1/12 | 1/64 | 1/24 | 1/128 |
+| PC 下拉·长式 | 1/4 音符 | 1/8 音符 | 1/3 三连 | 1/16 音符 | 1/6 三连 | 1/32 音符 | 1/12 三连 | 1/64 音符 | 1/24 三连 | 1/128 音符 |
+
+(直分档标签的音符分母 = 4×GRIDS 值,如索引 5→"1/32 音符"=60tick;三连档按每拍
+1/x 记。短式与长式同源一表,两端一致。本项目十档 ⊇ X Studio 六直分档,是超集。)
+
+**默认档**:`DEFAULT_GRID_INDEX` 5→1(engine.py:21、CommandLink.kt:90;PC 下拉
+初始值 app.py:339 随动)。理由:X Studio 工具栏默认 "1/8"(截图)=索引 1
+(240tick);用户「格子太细」预期错位的根因即现状索引 5=60tick(相当于 X Studio
+的 1/32 音符)。工程以 tick 存储,改默认档不破坏旧工程。
+**--selftest 影响清单(评审 M1,设计初版断言错误,已更正)**:`Engine()` 默认档
+被大量测试**隐式依赖**——companion.py 内 **23 处 `Engine()` 调用**(实测
+`grep -o "Engine()" | wc -l` = 23:22 处 `= Engine()` 构造 + :517 assert 内
+1 处,区间 :271-:659;第三轮评审口径一致),其中 _t_grid_switch(:270-292,
+注释明写 "default 1/8, cell = 60
+ticks",断言 cursor==60)、_t_single_note_commit、_t_chord_group、
+_t_slow_arpeggio、_t_glissando、_t_same_pitch_repeat、_t_staccato、
+_t_two_finger_same_key、_t_vel0_noteoff、_t_long_press_overlap、
+_t_grid_switch_collision、_t_replace、_t_rest、_t_undo_redo、_t_panic_commit
+等约 15 组断言硬编码 60/120/180 tick 预期值,默认改 1 后全部失败 → §12.7
+验收 2 直接不达标。**采用方案:测试侧显式构造**——上述引擎行为测试统一改
+`Engine(grid_index=5)`(构造已支持显式档位,改动机械集中),engine.py:21 默认
+改 1 供生产路径(app.py `Engine()` 构造)使用;companion.py:271 的 "default
+1/8, cell = 60 ticks" 注释同步更新。**§12.7 验收 2 的 --selftest 退出码 0 必须
+在该改动落地后全量重跑。**(替代方案「engine 保持 5、仅 UI/协议入口传 1」不
+采用:两端初始态分叉,手机离线时显示错档。)
+
+**快捷键重排**(roll.py:471-525 现状实测后重排;★=冲突修复):
+
+| 键 | v2 行为 | 现状 |
+|---|---|---|
+| 1 / 2 | ★ 切网格→索引 0 / 1(=1/4、1/8 音符) | ★Key_1/Key_2=选择/画笔工具(roll.py:518-521),让位 |
+| 3 / 4 / 5 / 6 | 切网格→索引 3 / 5 / 7 / 9(=1/16、1/32、1/64、1/128) | 未占用 |
+| ~ | 吸附开关:新增 `self.snap`(默认 True);`_snap`(roll.py:296-299)与移动的 Alt 临时绕过(roll.py:389-391)都先看它——生效 = snap 且非 Alt | 无常开开关 |
+| Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z | 撤销/重做(保留 roll.py:478-487);act_redo 补 Ctrl+Y(app.py:317-319 现无);Ctrl+N/O/S 补到新建/打开/保存(app.py:302-310;全文件现唯一 setShortcut 是 Ctrl+Z,app.py:313-314) | 部分有 |
+| Backspace / Delete | ★ 均为「删除选中」,无选中不动作;Backspace 不再撤销 | ★Backspace=撤销(roll.py:478-482)与 X Studio 冲突;Delete 删除(roll.py:513-517)保留 |
+| F1 / F2 | 选择工具 / 画笔工具(接管原 1/2) | 无 |
+| Space | 休止(保留;**有意偏离** X Studio Space=播放,§7.2 已注明,试听仍 Enter) | 休止 |
+| Shift+↑/↓ | 选中音符/编辑行 ±12 半音(升降八度);Ctrl+↑/↓ 保留同效(roll.py:497-506 加 Shift 分支) | 仅 Ctrl+↑/↓ |
+| 其余(←/→、Ctrl+A、Esc、Enter) | 保留现状(roll.py:488-512) | — |
+
+P2(本轮可选,不验收):F3 橡皮独立工具、F4 分割、Ctrl+C/V/X/D 剪贴板/克隆
+(调研已给规格,余力再做)。**通用性**:除键位外不做任何 DAW 特判;协议层零
+改动,对其他 DAW 保持通用 MIDI 兼容。
+
+**验收(电脑为主,两端联调)**:
+1. 按 1-6 → 网格切换,PC 下拉与手机回显(CC102)同步显示新命名标签;
+2. 按 ~ → 吸附关:画笔放置落在非格线位置;再按 ~ → 恢复吸附;Alt 拖动仍临时绕过;
+3. Backspace 删除选中音符,选中为空时无动作;Ctrl+Z 撤销、Ctrl+Y 重做;
+4. 1/2 不再切工具;F1/F2 切工具;
+5. Ctrl+N/O/S 触发新建/打开/保存;Shift+↑/↓ 八度移动选中音符。
+
+### 12.6 连接扩展(R7)
+
+**实现:MCX-UDP 自定义轻协议(同 WiFi/热点/局域网),与 USB 并存,USB 恒优先。**
+选型与实测依据(本轮调研,真机打通):RTP-MIDI(RFC 6295)与 ipMIDI 弃——两端
+均为自有代码,互通收益为零/ipMIDI 是内核驱动形态不可复用;自定义 UDP 两端各
+~100 行,零依赖(手机 build.gradle 零依赖原则)。实测:同网段 PC↔手机 UDP 双向
+RTT ~2ms(手机 wlan2=10.98.62.99 与 PC 10.98.62.187 同处 /24,ping 2ms 0 丢包);
+**跨网段 PC→手机直发仅首包到达(1/3)→ 协议必须「手机先发起、PC 向最后来源
+地址回发」**;PC 多网卡(实测 4 个地址)→ 广播探测让回复包源地址自动告诉手机
+该连哪个 IP。传输层规格全文见 protocol.md §9(v1.1 新增),要点:
+
+- 帧格式(二进制大端):魔数 'MCX'(3B)| ver=1 | type(0x01 事件 / 0x03 探测 /
+  0x04 通告)| seq uint16(仅诊断丢包/乱序,不重传不重排)| tstamp uint32 |
+  count uint8 | count × 3B(status,d1,d2 原始 MIDI 三元组)。语义层零改动:
+  帧内三元组直接喂现有 link.py 管道与 CommandLink.processBytes,CC 号段、心跳
+  1 Hz、模 16 序号、降级规则全部原样;端口 UDP 50052(PC 可配置,手机常量);
+- **电脑端**(新增 MidiCompanion/udp_link.py):监听线程 bind("0.0.0.0", 50052)
+  (常量字面量,遵守 §8 的 Mimosa 写法纪律);收到 0x01 → 与 WinMM 回调同构
+  `queue.put(三元组)`(app.py:100-110 模式),link.py/engine.py 不感知来源;
+  收到 0x03 探测 → 回 0x04 通告(主机名+APP_VERSION+USB 在线标志)到来源地址;
+  seq 只做丢包计数;状态栏显示本机候选 IP 全列表(实测多网卡 4 地址)+ 对端
+  addr + 丢包 n;「UDP 在线但 60 s 零包」→ 状态栏防火墙自检提示;
+- **防火墙配套**(实测:开发机 python.exe 有旧放行规则,exe 首跑必弹提示,
+  用户点拒绝则 UDP 静默全断):README/发布说明必须写明放行命令(需管理员):
+  `netsh advfirewall firewall add rule name="MidiCompanion UDP" dir=in action=allow protocol=UDP localport=50052 profile=any`;
+- **出站单路仲裁(评审 M3,必读)**:现状心跳束/CC102/CC103 只经 midiOut 发送
+  (_heartbeat app.py:653-663、_send_state_echo :665-672),UDP 出站未定义——
+  不补则 WiFi 模式手机 2.5 s 判电脑离线(遥控残废),双发则两路心跳交错使模 16
+  序号 delta 混乱 → 反复失步/重同步风暴。规格:**PC→手机出站与手机→PC 入站
+  对称单选**——USB 会话活着 → 全部出站走 midiOut(现状);否则 UDP 会话活跃 →
+  全部出站经 UDP 发往**手机会话 socket 的实际源地址:端口**(取自最近一次
+  recvfrom 来源;收到手机任一帧前 PC 不主动发);两路都可达时 USB 优先;切换
+  瞬间以「最新到达的入站路径」为准,**绝不双发**。实现点:send_phone 加仲裁层
+  包住 midiOut/UDP 两条物理 send(心跳/回显调用方不变 app.py:653-672);
+- **手机会话端口约定**:UdpLink 用单一会话 socket **bind 固定本地端口 50052**
+  (对称端口:PC 回发目标确定、手机侧网络行为可预期);PC 回发目标一律取
+  recvfrom 实际来源(不硬编码端口),与 §9.3 手机先发起规则一致;
+- **手机端**(TinyMidiKeys):AndroidManifest 补
+  `<uses-permission android:name="android.permission.INTERNET"/>`(实测当前只有
+  uses-feature,无任何权限声明,不加则 DatagramSocket 直接失败);新增
+  midi/UdpLink.kt 实现 CommandLink.Transport 接口(MidiEngine.kt:39-40 现由
+  MidiEngine 实现同一接口,send/sendFailedRecently 语义照搬,MidiEngine.kt:242-252
+  的队列化发送模式复用);CommandLink/MidiEngine/卷帘 UI 零改动;
+  发现 = 开机/无 USB 时发 PROBE 255.255.255.255:50052 ×3(500ms 间隔)→ 列出
+  ANNOUNCE → 一键连接,手动 IP 输入兜底(AP 客户端隔离时广播不可达,那时手动
+  同样不可达,只能换网);心跳超时复用 ALIVE_TIMEOUT_MS=2500(CommandLink.kt:97);
+- **优先级与切换**:`usbMidiMode && port!=null`(MidiEngine.kt:101-109)→ 恒走
+  USB;否则 UDP 会话在线 → WiFi;发送端永远单选,无双发去重问题;USB 恢复自动
+  切回;UX = 键盘页顶部连接芯片「USB·设备名 / WiFi·x.x.x.x / 无连接」,点击进
+  WiFi 设置页(IP 列表+手动输入+状态)。WiFi 通道不经 WinMM 输入,天然不受
+  R9 缺陷影响(但不替代 R9 修复)。
+
+**蓝牙:明确降级为文档,本轮不实现(调研结论)。**
+- Android 侧可行但无现成外设 API:android.media.midi.BluetoothMidiDevice 是
+  central 角色封装;自建外设需 BluetoothGattServer + MIDI 协会标准 UUID
+  (服务 03B80E5A-34DE-11DC-9E2C-CF5A090C7B91 / 数据特征
+  7772E5DB-3868-4112-A1A9-F2669D106BF9)+ BLE-MIDI 1.0 包格式,工作量 ≈ UDP
+  方案 3-5 倍(developer.android.com 原文档页本轮超时未复核,结论标注二手 +
+  AOSP 通识;isMultipleAdvertisementSupported() 未跑);
+- **Windows 侧是真正否决点**:Win10/11 不把 BLE MIDI 设备暴露给 WinMM(只经
+  WinRT Windows.Devices.Midi + 系统配对服务可见),本项目 WinMM 基座看不见
+  配对成功的 BLE 设备,用户需另装 Korg 驱动 / 商店桥接应用 / Windows MIDI
+  Services;叠加 BLE 配对摩擦与 10-30ms 抖动(> 实测 UDP 2ms);
+- **交付物:docs/ble-midi.md**(实现轮写出,存档上述 GATT UUID 与 Windows
+  三条接收路径,留 v1.1+ 备选;本文档即其提纲)。
+
+**验收(两端联调,按序)**:
+1. 回归:仅 USB 时全流程与 v1.0 一致;
+2. 同一 WiFi(无 USB):手机自动发现列表出现电脑 → 连接 → 卷帘行亮、按键入库、
+   电脑回显(网格/BPM/试听态)到手机;
+3. 会话中插 USB → 芯片自动切 USB;拔 USB → 自动回 WiFi(同网段时);
+4. 断 WiFi 且无 USB → 芯片「无连接」、两端心跳判离线;
+5. 状态栏丢包计数随 WiFi 劣化增加;
+6. 防火墙:干净环境首跑 exe → 提示流程可用;按 README 命令放行后 UDP 恢复。
+
+### 12.7 打包(R8,按本轮实测执行)
+
+实测结论(本轮已完成并验证,如实):
+- PyInstaller 6.22.3 + Python 3.14.6 兼容,`--onedir --windowed`,冷构建 43 s
+  exit 0;产物 dist/companion/companion.exe(启动器 2.2 MB)+ _internal 共
+  103 MB;两次启动实测(tasklist 见进程,companion_log.txt 写入
+  `midiIn opened dev 0` / `gui start v1.0.0`);PySide6 plugins/platforms 齐备
+  (qwindows.dll 等);mido 未入包(import 面仅 PySide6 + 本地模块);
+- 命令模板(build_exe.bat 已固化,exit 0):`python -m PyInstaller --noconfirm
+  --onedir --windowed --name companion --icon <绝对路径>/assets/companion.ico
+  --specpath MidiCompanion --workpath MidiCompanion/build/pyinstaller
+  --distpath MidiCompanion/dist MidiCompanion/companion.py`;
+- 图标:assets/companion.ico 已由手机
+  TinyMidiKeys/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png(192×192)经
+  Pillow 生成(16/24/32/48/64/128 六尺寸,回读校验 format=ICO);
+- 已实测的两个坑(已写进 build_exe.bat 注释):--specpath 下图标必须绝对路径
+  (相对路径拼成 MidiCompanion/MidiCompanion/… 报 FileNotFound);bat 的 %~dp0
+  末尾反斜杠吞参(需剥离,LF 行尾下 ^ 续行也会碎)。
+
+v2 剩余任务:
+1. **BASE_DIR 冻结感知**(实测缺陷:companion.py:26-30 硬编码开发机路径,exe 的
+   日志/工程/导出/自测仍读写该目录,数据意义不可移植):`sys.frozen` 时从
+   `sys.executable` 所在目录推导 BASE_DIR;open() 调用点保持
+   `os.path.join(常量, "字面量名")` 形态(§8 的 Mimosa 纪律,推导结果仍是
+   模块级常量,钩子实测放行该形态);
+2. APP_VERSION "1.0.0"→"1.1.0"(companion.py:31),打包产物同版;
+3. 图标生成脚本固化 assets/make_ico.py(Pillow 仅 dev 依赖,不进运行时
+   requirements.txt);
+4. README 补:防火墙放行命令(§12.6)、onedir 103 MB 形态说明、未签名产物可能
+   被 SmartScreen/杀软拦(未验证风险,如实标注);
+5. 不做(本轮明确):--onefile(启动更慢体积更大,未测)、安装器、代码签名。
+   (评审第三轮实测状态:dist --selftest exit 0 ×2、build_exe.bat 仓库根重跑
+   exit 0,均为 v1.0.0 产物基线;上述 5 项全部未落地——BASE_DIR :26-30、
+   APP_VERSION :31、assets/ 无 make_ico.py、README 无防火墙命令——**实现轮
+   勿漏**,验收 1 在其落地前不可达。)
+
+**验收**:
+1. dist 产物**移动/换目录后**仍可启动(companion.exe 双击),日志/工程文件落在
+   exe 同级目录(BASE_DIR 修复生效);
+2. `companion.exe --selftest` 退出码 0(**§12.5 默认档/自测构造改动与 §12.9
+   feature 断言改动落地后必须全量重跑**,不是沿用旧产物);
+3. 资源管理器/任务栏显示图标;
+4. build_exe.bat 一键重跑 exit 0。
+
+### 12.8 调研交付引用(R10 简谱 / R11 LMMS,不实施)
+
+- **R10 数字简谱导出**:`docs/research/jianpu-export.md`(《MIDI → 数字简谱导出:
+  调研与分阶段实施计划》)——结论:自写 ~300 行纯标准库 jianpu.py,可选
+  jianpu-ly(Apache-2.0)作印刷级 PDF 后端;本轮只调研,实施排 v1.2+;
+- **R11 LMMS 二次开发**:`docs/research/lmms-evaluation.md`(《LMMS 二次开发
+  替代自研电脑端——评估报告》)——结论:**不建议转 LMMS(GPL-2.0 许可冲突 +
+  构建链成本),继续自研 MidiCompanion**,可选吸收「导出对接 LMMS」混合增强;
+  本轮采纳,零代码动作;
+- 两份调研仅存于 MidiCompanion/docs/research/(电脑端关切,不随 design/protocol
+  同步到手机仓;手机仓 design 副本引用主仓路径即可)。
+
+### 12.9 版本与协议增量摘要(传输层全文见 protocol.md §9)
+
+- **协议 spec_version 1.0 → 1.1(MINOR+1),MAJOR 保持 1**。增量 = ①新增 UDP
+  传输层(§12.6);②CC107 feature 掩码启用保留 bit4 = UDP 能力通告(保留字段
+  新值,铁律 2 的 MINOR 增量)。**明确不升 MAJOR(即不做"协议 v2.0")**:铁律 1
+  只限「已占用控制器号的语义变更」;UDP 是纯新增传输,若升 MAJOR,新旧两端在
+  USB 上将互相降级为仅音符模式,恰是握手设计要避免的破坏。任务书"升 v2"按其
+  括注「协议版本握手按既有规范」执行为 MINOR 增量;设计轮次代号 v2 与此区分。
+  两端 PROTOCOL_MINOR 常量(link.py:24、CommandLink.kt:93)0→1,随心跳
+  CC106/CC119 上报;CommandLink.kt 头注释的 spec_version 文案(现写 1.0,实测)
+  随常量同步更新;
+- **CC107 bit4 的自测耦合(评审建议采纳)**:companion.py:596 实测断言
+  (`grep -n "0b0111"` = 596;初版写 :597,第三轮评审更正采纳)
+  `FEATURE_KNOWN_MASK == 0b0111`——实现时 `FEATURE_UDP = 1 << 4` 新常量并入
+  KNOWN_MASK(=0b10111,语义 = 本端可识别位)并**同步更新该断言**;发送掩码
+  0x7F 不变(bit4 在其内)。若实现选择 KNOWN_MASK 不并入,则 FEATURE_UDP 须
+  独立拼入发送侧——二选一,断言与实现必须一致,否则 --selftest 失败;
+- **软件版本**:MidiCompanion APP_VERSION 1.0.0→1.1.0(companion.py:31);
+  TinyMidiKeys versionCode 2→3、versionName "1.1"→"1.2"(app/build.gradle:14-15
+  现值实测 versionCode 2 / versionName "1.1");
+- 互通矩阵:新 PC(1.1)+ 旧手机(1.0)→ MAJOR 同,USB 全功能,旧手机忽略
+  CC107 bit4;新手机(1.2)+ 旧 PC(1.0)→ USB 全功能,UDP 探测无应答自动放弃,
+  仅 USB 可用——任一端先行升级不破坏另一端(§2.2 兼容约定成立);
+- 协议改动按铁律 4 在同一逻辑变更内同步两份 protocol.md(本轮已同步,见文档头)。
+
+### 12.10 验收清单索引(联调测试员用)
+
+| 需求 | 验收检查点位置 |
+|---|---|
+| R5 手机弹窗崩溃修复 | §12.1-R5(手机,2 条) |
+| R9 WinMM 重枚举修复(输入+输出方向) | §12.1-R9(联调,5 条) |
+| R1 电脑卷帘 UI | §12.2(电脑,6 条) |
+| R2 手机琴键全音名 | §12.3(手机,1 条) |
+| R3 声音 / R4 休止 | §12.4(联调 5 条 + 3 条) |
+| R6 X Studio 对齐 | §12.5(联调,5 条) |
+| R7 WiFi UDP / BLE 降级 | §12.6(联调,6 条;BLE 只验文档存在) |
+| R8 打包 | §12.7(4 条) |
+| R10/R11 | 仅验 docs/research/ 两文档存在(§12.8),无实施验收 |
+
+### 12.11 风险与未验证项(v2 轮,如实)
+
+1. UDP 广播自动发现仅验证到「PC 本机网卡定向广播收发」;**跨真机广播、AP 客户端
+   隔离场景未测**;本轮 UDP 实测环境是手机 wlan2 与 PC 同处 10.98.62.0/24,正式
+   部署须在用户家庭 WiFi 复测发现+连接(手动 IP 兜底不可用时只能换网);
+2. 防火墙:开发机 python.exe 有旧放行规则,开发期测不出 exe 首跑提示流程;须在
+   打包产物/干净 profile 上验证(§12.6/§12.7);
+3. BLE 结论部分未复核:developer.android.com 文档页超时;
+   isMultipleAdvertisementSupported() 未跑(§12.6);
+4. 手机本地音源仅评估未实现(§12.4);简谱/LMMS 只调研(§12.8);
+5. R5 修复与 R2 音名需真机回归;R9 需真实重枚举复测;默认档改索引 1 后
+   「默认更细」的用户习惯变化需在发布说明注明;
+6. 打包体积 103 MB(onedir)接受;杀软误报为未验证风险;BASE_DIR 冻结感知的
+   实现在 §12.7,完成前 exe 数据路径不可移植(实测);
+7. R9 输出方向僵死(评审 M2)为同一根因的代码路径推断(attach 早退
+   app.py:126-127、失败仅计数 :171-177、心跳失败仅日志 :660-662,本轮实测),
+   未真机复测,验收第 5 条覆盖;R5/R2 修复与 R9 真实重枚举的真机回归仍待
+   实现轮执行(§12.10)。

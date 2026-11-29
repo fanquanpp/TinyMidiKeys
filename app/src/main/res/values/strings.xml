@@ -19,8 +19,24 @@
     <string name="grid_picker_title">选择网格档位</string>
     <string name="undo">撤销</string>
     <string name="rest">休止</string>
+    <string name="rest_hint">空占一格,光标推进</string>
     <string name="audition">试听</string>
     <string name="bpm_default">BPM 120</string>
     <string name="bpm_fmt">BPM %1$d</string>
+    <string name="chip_none">无连接</string>
+    <string name="chip_wifi_idle">WiFi·未连接</string>
+    <string name="wifi_title">WiFi/局域网连接</string>
+    <string name="wifi_mode">WiFi 模式(与 USB 并存,USB 优先)</string>
+    <string name="wifi_state_off">WiFi 模式已关闭</string>
+    <string name="wifi_state_discovering">正在探测局域网(UDP 50052)</string>
+    <string name="wifi_state_waiting">已选择电脑:%1$s,等待心跳…</string>
+    <string name="wifi_state_online">已连接:%1$s(心跳正常)</string>
+    <string name="wifi_rescan">重新探测</string>
+    <string name="wifi_disconnect">断开</string>
+    <string name="wifi_connect">连接</string>
+    <string name="wifi_ip_hint">电脑 IP(如 192.168.1.100)</string>
+    <string name="wifi_ip_empty">请输入电脑 IP</string>
+    <string name="wifi_tip">手机与电脑需同一 WiFi/热点;电脑端 MidiCompanion 需监听 UDP 50052 并放行防火墙(命令见其 README);若路由器/热点开启「AP 隔离」,广播探测不可达,请手动输入电脑 IP。</string>
+    <string name="status_wifi_waiting">WiFi:%1$s 等待电脑心跳…</string>
     <string name="guide">用法:数据线连接电脑(纯充电线无效)→ USB 用途选「MIDI」→ 在 DAW 的 MIDI 输入里启用 Android USB Peripheral → 直接弹奏录入钢琴卷帘。卡音时点「静音」。</string>
 </resources>

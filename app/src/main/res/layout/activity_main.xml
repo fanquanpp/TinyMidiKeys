@@ -24,7 +24,7 @@
             android:textSize="14sp"
             android:textColor="@color/red" />
 
-        <TextView
+            <TextView
             android:id="@+id/statusText"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -36,6 +36,23 @@
             android:textColor="@color/text_dim"
             android:maxLines="1"
             android:ellipsize="end" />
+
+        <!-- 连接芯片(design §12.6 UX):USB·设备名 / WiFi·IP / 无连接,点击进 WiFi 设置 -->
+        <Button
+            android:id="@+id/chipConn"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp"
+            android:textSize="10sp"
+            android:textAllCaps="false"
+            android:backgroundTint="@color/panel"
+            android:textColor="@color/accent"
+            android:text="@string/chip_none" />
 
         <Button
             android:id="@+id/btnPanic"
@@ -145,8 +162,10 @@
             android:paddingBottom="6dp"
             android:textSize="11sp"
             android:textAllCaps="false"
-            android:backgroundTint="@color/btn_normal"
+            android:backgroundTint="@color/accent"
             android:textColor="@color/white"
+            android:tooltipText="@string/rest_hint"
+            android:contentDescription="@string/rest_hint"
             android:text="@string/rest" />
 
         <Button

@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- WiFi/局域网 MCX-UDP 传输(design §12.6 / protocol §9):v1.0 无任何权限声明,
+         不加则 DatagramSocket 直接失败 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- required=false:设备不支持 Android MIDI 时仍可安装,运行时再给出提示 -->
     <uses-feature
         android:name="android.software.midi"

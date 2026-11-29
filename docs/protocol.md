@@ -2,7 +2,9 @@
 
 # TinyMidiKeys ↔ MidiCompanion 控制协议规范
 
-- **spec_version: 1.0**(语义化:MAJOR.MINOR)
+- **spec_version: 1.1**(语义化:MAJOR.MINOR;v1.1 = 新增 UDP 传输层与 CC107
+  bit4,MINOR+1 纯新增,MAJOR 保持 1——变更历史见 §9,为何不升 MAJOR 见
+  design.md §12.9)
 - 本文档在两个仓库各存一份,内容必须保持一致,**同步维护**:
   - `MidiCompanion/docs/protocol.md`(电脑端仓库,主本)
   - `TinyMidiKeys/docs/protocol.md`(安卓仓库副本,由仓库整理员复制)
@@ -18,11 +20,15 @@
      未知新号,会把新端永久判离线且无从获得升级提示。其语义只可在既有值/bit 内
      扩展(如心跳 flag 新 bit、feature 新 bit),扩展属 MINOR。
 
-物理层:手机 USB 外设(MIDI)模式,USB-MIDI 1.0 单端点 FIFO,管道本身可靠有序,
-不做逐包重传;失步靠心跳序号检测 + 全量重同步(见 §5)。
-手机侧发送 = `MidiInputPort.send`(`TinyMidiKeys/app/src/main/java/com/fanqu/tinymidikeys/midi/MidiEngine.kt:183-192`);
-电脑侧接收 = WinMM `midiInOpen(CALLBACK_FUNCTION)` 回调 `MIM_DATA`(0x3C3,实测值,
-见 `C:/Users/fanqu/Desktop/MIDI/.tmp-research/winmm_v10.py:16` 的探针结论)。
+物理层(v1.1 起双传输,语义层完全一致):
+- **USB(主)**:手机 USB 外设(MIDI)模式,USB-MIDI 1.0 单端点 FIFO,管道本身
+  可靠有序,不做逐包重传;失步靠心跳序号检测 + 全量重同步(见 §5)。
+  手机侧发送 = `MidiInputPort.send`(`TinyMidiKeys/app/src/main/java/com/fanqu/tinymidikeys/midi/MidiEngine.kt:183-192`);
+  电脑侧接收 = WinMM `midiInOpen(CALLBACK_FUNCTION)` 回调 `MIM_DATA`(0x3C3,实测值,
+  见 `C:/Users/fanqu/Desktop/MIDI/.tmp-research/winmm_v10.py:16` 的探针结论)。
+- **WiFi/局域网(v1.1 新增)**:MCX-UDP 自定义轻协议(UDP 50052;帧格式、发现
+  机制与 USB 并存规则见 §9);§3-§6 的命令/心跳/握手语义对两种传输逐字相同,
+  **USB 恒优先、WiFi 自动降级**(§9.4)。
 
 ---
 
@@ -30,7 +36,7 @@
 
 | 通道 | 用途 | 说明 |
 |------|------|------|
-| ch1(0x00) | 键盘音符 | Note On/Off + 触点力度,手机键盘直通电脑步进引擎。与命令通道互不干扰,现有行为不变(`MainActivity.kt:145-151` 调 `engine.noteOn(0,…)`)。电脑按**任意通道**音符都收(入库时归一化为 ch1,见 design.md §6.6),通道选择器(`MainActivity.kt:94-105`)选到其他通道也不丢音符 |
+| ch1(0x00) | 键盘音符 | Note On/Off + 触点力度,手机键盘直通电脑步进引擎。与命令通道互不干扰,现有行为不变(`MainActivity.kt:249` 调 `engine.noteOn(channel, note, velocity)`,通道随选择器;行号第三轮评审刷新,原引 :145-151 过期)。电脑按**任意通道**音符都收(入库时归一化为 ch1,见 design.md §6.6),通道选择器(`MainActivity.kt:94-105`)选到其他通道也不丢音符 |
 | ch16(0x0F) | 控制命令 | 本协议全部 CC 命令。独占号段,其他 MIDI 设备不应在该通道发命令。**注意:ch16 上的 Note On(0x9F)/Note Off(0x8F) 仍按音符放行**,不得当命令丢弃——手机通道选择器允许选到 16,且手机 `panic()` 向全部 16 通道广播 All Notes Off(`MidiEngine.kt:176-181`);判定命令只看状态字节 0xBF |
 
 ch16 为命令专用通道的依据:MCU 类控制器协议占 ch1-8(调研:TouchMCU 文档),
@@ -68,7 +74,7 @@ design.md §6.6)。CC123 是标准通道模式消息,**不属于铁律 5「未�
 | 116 | 保留 | — | v1.0 未用。**预留意向**:未来若需要手机→电脑方向的 feature 掩码(当前能力协商是单向的,仅电脑→手机 CC107),启用本号作手机端 feature 掩码,属 MINOR 增量 |
 | 117 | 手机心跳 | bit0-3 = 4 位滚动序号 seq(模 16 回绕);bit4 = 最近 1 秒内发送失败标志(电脑停读/管道阻塞);bit5 = 键盘有活动音符(**信息位**:仅供电脑端 UI 指示「手机正在弹奏」,不参与任何协议判定/握手);bit6-7 保留=0 | 1 Hz;详细规则见 §5 |
 | 118 | 协议 MAJOR | 当前 = 1 | 随心跳周期连发 |
-| 119 | 协议 MINOR | 当前 = 0 | 随心跳周期连发 |
+| 119 | 协议 MINOR | 当前 = 1(v1.1 起;v1.0 为 0) | 随心跳周期连发 |
 
 注:CC112 采用「绝对目标档」而非「+1/-1 脉冲」:幂等、抗重发,且快选弹窗无需连发。
 手机按钮只发 `ACTION_DOWN` 一次,不发抬起重复值;脉冲类命令(113/114/115)只对
@@ -82,8 +88,8 @@ design.md §6.6)。CC123 是标准通道模式消息,**不属于铁律 5「未�
 | 103 | BPM | BPM − 40(0-199 → 40-239 BPM;超出钳到 239) | 随心跳周期重发。选 −40 而非 ÷5:1 BPM 步进更细 |
 | 104 | 电脑心跳 | bit0-3 = seq(模 16 回绕);bit5 = 试听开启中;其余保留=0 | 1 Hz;详细规则见 §5 |
 | 105 | 协议 MAJOR | 当前 = 1 | 随心跳周期连发 |
-| 106 | 协议 MINOR | 当前 = 0 | 随心跳周期连发 |
-| 107 | feature 掩码 | bit0 = 实时监听(GS Wavetable 直通);bit1 = 试听;bit2 = BPM 同步;bit3-7 保留=0 | 随心跳周期连发;新特性须先看 bit |
+| 106 | 协议 MINOR | 当前 = 1(v1.1 起;v1.0 为 0) | 随心跳周期连发 |
+| 107 | feature 掩码 | bit0 = 实时监听(GS Wavetable 直通);bit1 = 试听;bit2 = BPM 同步;bit4 = 支持 UDP 传输(**v1.1 新增**,电脑端置位,旧端忽略);bit3/5-7 保留=0 | 随心跳周期连发;新特性须先看 bit |
 | 108-111 | 保留 | — | v1.0 未用,发送端不发,接收端忽略 |
 
 ## 4. 心跳周期与带宽
@@ -135,9 +141,11 @@ design.md §6.6)。CC123 是标准通道模式消息,**不属于铁律 5「未�
 
 ### 5.4 发送失败上报
 
-手机 `MidiInputPort.send` 抛 IO 异常时(`MidiEngine.kt:188-190` 现仅打日志),
-发送失败计数 +1;心跳 CC117 bit4 在「最近 1 秒有失败」时置位,电脑据此显示
-「管道阻塞」警示。配套改造见 design.md §4(发送改队列线程)。
+手机 `MidiInputPort.send` 抛 IO 异常时,发送失败计数 +1(v0.2 **已实现**:
+`MidiEngine.kt:88 lastSendFailMs` 字段、发送线程 catch 段 :270-274 置位、
+`sendFailedRecently()` :251-252 供心跳读取;第三轮评审刷新,原引 :188-190
+「现仅打日志」已过期);心跳 CC117 bit4 在「最近 1 秒有失败」时置位,电脑据此
+显示「管道阻塞」警示。
 
 ## 6. 版本握手与降级
 
@@ -162,7 +170,8 @@ MINOR 增量必须纯加法(新 CC 号 / 保留字段新值);未知 CC 忽略(�
   (处理 running status),ch16 CC 投递给 CommandLink,ch1 不经过它;
 - `onSend` 收到的 `msg`/`offset`/`length` 参数按 Android API 文档判空防越界;
 - 接收端口与发送端口同一生命周期:挂在 MidiEngine 现有 DeviceCallback /
-  USB_STATE 路径上,断线时与 `closeLocked()`(MidiEngine.kt:203-211)一起关闭。
+  USB_STATE 路径上,断线时与 `closeLocked()`(MidiEngine.kt:291-299;第三轮
+  评审刷新,原引 :203-211 过期)一起关闭。
 
 ## 8. 电脑端实现要点
 
@@ -174,11 +183,95 @@ MINOR 增量必须纯加法(新 CC 号 / 保留字段新值);未知 CC 忽略(�
   `midiOutShortMsg` 已实测可向手机 OUT 口双开成功;
 - 对未知 CC(含未来 MINOR 新增号)一律忽略。
 
-## 9. 验证状态(如实)
+## 9. 传输层扩展:MCX-UDP(v1.1 新增)
+
+v1.1 在 USB 之外新增第二物理传输:**同一 WiFi/热点/局域网下的 UDP 通道**。
+语义层(CC 号、心跳、序号、降级规则,§1-§6)对两种传输**逐字相同**;本节只定义
+传输层。选型依据与真机实测数据(PC↔手机同网段 UDP 双向 RTT ~2ms 等)见
+design.md §12.6。
+
+### 9.1 选型与端口
+
+- RTP-MIDI(RFC 6295)/ ipMIDI 不采用:两端均为自有代码,无第三方互通收益;
+  自定义轻协议两端各 ~100 行,零依赖,延迟与 UDP 物理极限一致。
+- 端口 **UDP 50052**(≥49152 动态段;避开 ipMIDI 21928 与 AppleMIDI 5004/5005)。
+  PC 端可配置,手机端常量。
+
+### 9.2 帧格式(二进制大端,单数据报 ≤1 MTU)
+
+```
+魔数 'MCX'(3B) | ver=1(1B) | type(1B:0x01 事件 / 0x03 探测 / 0x04 通告)
+| seq uint16(仅诊断) | tstamp uint32(手机 elapsedRealtime ms)
+| count uint8(1-127) | count × 3B(status,d1,d2)
+```
+
+- 帧内 `count × (status,d1,d2)` 即 §3 语义的**原始 MIDI 三元组**,直接进入与 USB
+  相同的解析管道(CommandLink.processBytes / link.py),两端语义代码不感知传输;
+- `seq` uint16 仅用于诊断统计(状态栏丢包/乱序计数),**不做重传与重排**——
+  音符/CC 事件量级下乱序影响可忽略,失步仍由 §5 的模 16 心跳序号检测兜底;
+  帧头 12 B(魔数 3 + ver 1 + type 1 + seq 2 + tstamp 4 + count 1),心跳束 =
+  12 + 6×3 = **30 B**,单音符帧 = 12 + 3 = **15 B**(评审更正:初版误写 25/11 B)。
+- **0x03/0x04 载荷字节级定义(评审建议采纳,两端独立实现前定稿)**:0x03 探测
+  载荷为空(count=0,探测方身份 = UDP 源地址,载荷域留给未来 MINOR);0x04 通告
+  载荷(count = 载荷字节数):`hostname_len u8(≤32) + hostname(UTF-8) +
+  ver_len u8(≤16) + version(UTF-8 ASCII) + flags u8(bit0 = USB 设备在线)+
+  rsv u8(=0)`;接收端按两个 len 字段切分,未知尾部字节一律忽略(前向兼容,
+  同铁律 5 精神)。
+
+### 9.3 会话方向与发现(实测反例决定)
+
+- **手机必须先发起**:实测跨网段 PC→手机直发仅首包到达(1/3);PC 恒向「最后
+  收到包的来源地址」回发,**绝不由 PC 主动直连手机**;
+- 自动发现:手机向 255.255.255.255:50052 发 0x03 探测 ×3(500 ms 间隔);PC 回
+  0x04 通告(主机名 + 版本 + USB 在线标志);手机列出可选目标,一键连接;
+  **通告回复包的源地址即手机应连接的 PC 地址**(自动消除 PC 多网卡多 IP 歧义,
+  实测 PC 有 4 个地址);
+- 手动 IP 输入兜底(AP 客户端隔离时广播不可达,此时手动同样不可达,只能换网)。
+
+### 9.4 与 USB 并存:优先级与切换
+
+- **USB 恒优先**(有线 0 依赖、~1ms、绕开 WiFi/防火墙风险):手机端判定
+  `usbMidiMode && 端口已开` → 走 USB;否则 UDP 会话在线 → 走 WiFi;发送端永远
+  单选,不存在双发去重问题;USB 恢复 → 自动切回,WiFi 会话保持待命;
+- **双端出站单路仲裁(v1.1)**:不仅手机→PC 入站单选,**PC→手机方向的全部出站
+  (心跳束/CC102/CC103/CC107)同样单选**——USB 会话活着走 midiOut,否则走 UDP
+  发往手机会话源地址;两路都可达时 USB 优先,切换以「最新到达的入站路径」为准,
+  **绝不双发**(双发使两路心跳交错,模 16 序号 delta 混乱 → 反复失步/重同步);
+- **手机会话端口约定**:手机 UdpLink 用单一会话 socket **bind 固定本地端口
+  50052**(对称端口,回发目标确定);PC 回发目标一律取收到帧的实际来源地址:
+  端口(recvfrom),不硬编码;PC 收到手机任一帧之前不主动发送(§9.3);
+- 心跳/超时语义不变(§4/§5);WiFi 通道的发送失败标志(§5.4)= datagram
+  sendto 异常;WiFi 传输不经过 WinMM 输入,与 USB 热插拔互不影响;
+- 手机端 UDP 通道需 `INTERNET` 权限(v1.0 Manifest 无任何权限声明)。
+
+### 9.5 feature 通告
+
+CC107 新增 **bit4 = 支持 UDP 传输**(电脑端置位;旧端按铁律 5 忽略)。能力发现
+主要靠 0x03/0x04 探测/通告,bit4 供 UI 展示与诊断。
+
+### 9.6 防火墙与部署注意
+
+exe(PyInstaller 产物)首次监听会触发 Windows 防火墙提示;用户点拒绝则 UDP
+静默全断且无报错。README/发布说明必须给出放行命令(需管理员):
+
+```
+netsh advfirewall firewall add rule name="MidiCompanion UDP" dir=in action=allow protocol=UDP localport=50052 profile=any
+```
+
+GUI 对「UDP 在线但 60 s 零包」给出防火墙自检提示。
+
+## 10. 验证状态(如实)
+
+> 注:v1.0 语义层(CC102-119、心跳/握手/降级)已于 v1.1 轮真机交付并验证
+> (手机卷帘遥控 + 电脑卷帘端到端,上一工作流交付,任务给定;本表前两行的
+> 「⏳ 未实测」为架构设计轮的原始记录,保留存档)。
 
 | 项 | 状态 |
 |----|------|
 | 手机→电脑音符(ch1,经 WinMM MIM_DATA) | ✅ 已实测(端到端零丢包) |
 | 手机→电脑 CC(ch16) | ⏳ 未实测(手机端命令发送代码未写);WinMM 收 CC 与收音符同为 MIM_DATA 路径,风险低 |
-| 电脑→手机(midiOutShortMsg → 手机 MidiReceiver) | ⚠️ **未验证**:手机端接收代码未写;电脑侧 `midiOutOpen(手机)` 双开成功,但调研曾测得向手机发 short msg 返回 rc=11(向 GS synth 同调用 rc=0),根因未定位——实现期须先做端到端联调;失败降级方案:网格/BPM/试听回显不可用时,手机端降级为纯本地控制(CC112 目标档改为本地档位),主工作流(手机→电脑录入)不受影响 |
+| 电脑→手机(midiOutShortMsg → 手机 MidiReceiver) | ✅ 已实现并交付验证(手机端接收代码已落地:`MidiEngine.kt:179-183` `openOutputPort(0)` + `midiReceiver.connect`,实测;上一工作流真机交付,任务给定,本设计轮未重测)。历史注:架构设计轮曾测得 short msg 返回 rc=11(向 GS synth 同调用 rc=0),最终端到端打通,下述降级方案未触发;降级方案存档:回显不可用时手机端降级纯本地控制(CC112 目标档改本地档位),主工作流(手机→电脑录入)不受影响 |
 | 心跳/握手时序 | ⏳ 设计定稿,未联调 |
+| PC↔手机裸 UDP 双向(§9 传输层可行性) | ✅ 已实测(本轮:同网段 10.98.62.0/24,PC↔手机 双向到达,RTT ~2ms;跨网段 PC→手机直发仅首包到达 → §9.3 手机先发起规则即据此制定) |
+| MCX-UDP 帧收发(0x01 事件)端到端 | ⏳ 未实现(手机 UdpLink / 电脑 udp_link.py 未写;帧格式 §9.2 定稿) |
+| UDP 自动发现(0x03 探测 / 0x04 通告)跨真机 | ⏳ 未实测(仅 PC 本机网卡定向广播实测可达;AP 客户端隔离场景未测) |

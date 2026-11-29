@@ -61,6 +61,12 @@ class PianoView @JvmOverloads constructor(
         textAlign = Paint.Align.CENTER
         color = 0xFF8A8F98.toInt()
     }
+
+    // 黑键音名标注(design §12.3):黑底提亮灰,字号 = 白键 × 0.75(0.16/0.22)
+    private val blackLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        color = 0xFF9AA0AA.toInt()
+    }
     private val linePaint = Paint().apply {
         color = 0xFF262B36.toInt()
         strokeWidth = resources.displayMetrics.density
@@ -87,6 +93,7 @@ class PianoView @JvmOverloads constructor(
             blackNotes.add(whiteNote(b - 1) + 1)
         }
         labelPaint.textSize = keyWidth * 0.22f
+        blackLabelPaint.textSize = keyWidth * 0.16f
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -99,20 +106,34 @@ class PianoView @JvmOverloads constructor(
             val left = i * keyWidth
             canvas.drawRect(left, 0f, left + keyWidth, h, fillPaint)
             if (i > 0) canvas.drawLine(left, 0f, left, h, linePaint)
-            if (i % 7 == 0) {
-                canvas.drawText(
-                    "C${note / 12 - 1}",
-                    left + keyWidth / 2f,
-                    h - keyWidth * 0.15f,
-                    labelPaint
-                )
-            }
+            // 全音名标注(design §12.3):每个白键「字母 + 八度号」,如 C4/D4/E4
+            canvas.drawText(
+                noteLabel(note),
+                left + keyWidth / 2f,
+                h - keyWidth * 0.15f,
+                labelPaint
+            )
         }
         // 黑键
+        // 降级阈值(design §12.3):键宽 < 40dp 时黑键只标「#字母」不带八度,
+        // 保底有可见区分标注;K60U 横屏 15 白键远超该阈值,不触发
+        val blackFullLabel = keyWidth >= 40f * resources.displayMetrics.density
         for (idx in blackRects.indices) {
             fillPaint.color =
                 if (blackNotes[idx] in activeNotes) COLOR_BLACK_PRESSED else COLOR_BLACK
-            canvas.drawRoundRect(blackRects[idx], 8f, 8f, fillPaint)
+            val r = blackRects[idx]
+            canvas.drawRoundRect(r, 8f, 8f, fillPaint)
+            val note = blackNotes[idx]
+            val name = NOTE_NAMES[note % 12]
+            val text =
+                if (blackFullLabel) noteLabel(note)
+                else "#${name.removeSuffix("#")}"
+            canvas.drawText(
+                text,
+                r.centerX(),
+                r.bottom - r.width() * 0.12f,
+                blackLabelPaint
+            )
         }
     }
 
@@ -219,5 +240,14 @@ class PianoView @JvmOverloads constructor(
         private const val COLOR_WHITE_PRESSED = 0xFF7FA8D9.toInt()
         private const val COLOR_BLACK = 0xFF17191F.toInt()
         private const val COLOR_BLACK_PRESSED = 0xFF4C8DFF.toInt()
+
+        /** 12 半音音名表(八度约定 note/12-1,与电脑卷帘一致,design §12.3) */
+        private val NOTE_NAMES = arrayOf(
+            "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"
+        )
+
+        /** 全音名标签:音名字母 + 八度号,如 C4 / C#4 */
+        private fun noteLabel(note: Int): String =
+            NOTE_NAMES[note % 12] + (note / 12 - 1)
     }
 }
