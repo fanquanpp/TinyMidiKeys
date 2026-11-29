@@ -5,6 +5,7 @@
     <color name="text_dim">#C8CDD6</color>
     <color name="text_hint">#6B7280</color>
     <color name="green">#2ECC71</color>
+    <color name="yellow">#F1C40F</color>
     <color name="red">#E74C3C</color>
     <color name="accent">#4C8DFF</color>
     <color name="panic">#C0392B</color>
