@@ -11,8 +11,8 @@ android {
         applicationId "com.fanqu.tinymidikeys"
         minSdk 23        // Android 6.0:android.media.midi 起始版本
         targetSdk 34
-        versionCode 4
-        versionName "1.3"
+        versionCode 5
+        versionName "1.4"
     }
 
     buildTypes {
