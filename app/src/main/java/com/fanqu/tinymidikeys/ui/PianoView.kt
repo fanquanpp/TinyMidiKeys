@@ -15,7 +15,6 @@ import android.view.View
  * - 多点触控:每个手指独立对应一个音符(维护 pointerId → note 映射);
  * - 滑动换键(连奏/刮奏):手指滑到新键时自动补发前一个音符的 Note Off 和新音符的 Note On,
  *   避免音符堆叠或漏松;
- * - 力度:固定值,或"按键纵向位置映射"(按得越靠下力度越大,模拟真实键盘的力度层次);
  * - 控件只产生音符事件,通过回调交给上层(MidiEngine),自身不依赖 MIDI API。
  */
 class PianoView @JvmOverloads constructor(
@@ -39,15 +38,6 @@ class PianoView @JvmOverloads constructor(
                 field = clamped
                 invalidate()
             }
-        }
-
-    /** true = 固定力度;false = 按键纵向位置映射力度 */
-    var fixedVelocity = true
-
-    /** 固定力度值(1–127) */
-    var velocityFixed = 100
-        set(value) {
-            field = value.coerceIn(1, 127)
         }
 
     private val pointers = SparseArray<Int>() // pointerId -> MIDI note
@@ -143,7 +133,7 @@ class PianoView @JvmOverloads constructor(
                 val i = event.actionIndex
                 val note = noteAt(event.getX(i), event.getY(i))
                 if (note >= 0) {
-                    noteOn(event.getPointerId(i), note, velocityAt(event.getY(i), note))
+                    noteOn(event.getPointerId(i), note, VELOCITY_DEFAULT)
                 }
             }
             MotionEvent.ACTION_MOVE -> {
@@ -154,7 +144,7 @@ class PianoView @JvmOverloads constructor(
                     if (note != held) {
                         if (held >= 0) noteOff(held)
                         if (note >= 0) {
-                            noteOn(id, note, velocityAt(event.getY(i), note))
+                            noteOn(id, note, VELOCITY_DEFAULT)
                         } else {
                             pointers.delete(id)
                         }
@@ -214,23 +204,15 @@ class PianoView @JvmOverloads constructor(
         listener?.onNoteOff(note)
     }
 
-    private fun velocityAt(y: Float, note: Int): Int {
-        if (fixedVelocity) return velocityFixed
-        val frac = if (isBlackNote(note)) y / blackHeight else y / height
-        return (40 + frac * 87).toInt().coerceIn(1, 127)
-    }
-
-    private fun isBlackNote(note: Int): Boolean {
-        val semitone = (note - baseNote) % 12
-        return semitone == 1 || semitone == 3 || semitone == 6 || semitone == 8 || semitone == 10
-    }
-
     private fun whiteNote(whiteIndex: Int): Int {
         val major = intArrayOf(0, 2, 4, 5, 7, 9, 11)
         return baseNote + 12 * (whiteIndex / 7) + major[whiteIndex % 7]
     }
 
     companion object {
+        /** 固定力度(design §13.1-P1:力度控件删除后恒用此值,与旧默认一致) */
+        const val VELOCITY_DEFAULT = 100
+
         private const val WHITE_KEY_COUNT = 15 // 两个八度 + 结尾 C
         private val BLACK_BOUNDARIES = intArrayOf(1, 2, 4, 5, 6, 8, 9, 11, 12, 13)
         private const val DEFAULT_BASE_NOTE = 48 // C3

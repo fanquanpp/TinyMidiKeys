@@ -7,9 +7,10 @@ import android.os.SystemClock
 /**
  * 手机 ↔ 电脑(MidiCompanion)控制协议链接层。
  *
- * 协议规范:TinyMidiKeys/docs/protocol.md(spec_version 1.1,号段 CC102-119,
+ * 协议规范:TinyMidiKeys/docs/protocol.md(spec_version 1.2,号段 CC102-119,
  * 命令通道 ch16 = 状态字节 0xBF;与 MidiCompanion/docs/protocol.md 同步维护)。
- * v1.1 增量 = 新增 MCX-UDP 传输层(protocol §9)与 CC107 bit4(UDP 能力通告);
+ * v1.1 增量 = MCX-UDP 传输层(protocol §9)与 CC107 bit4(UDP 能力通告);
+ * v1.2 增量 = 启用空闲位 CC116 为手机→电脑光标/BPM 遥控(值域 1-5,design §13.1-P4);
  * 本层与传输无关,字节来自 USB(MidiEngine)或 WiFi(UdpLink)语义完全一致。
  *
  * 职责(docs/design.md §4.1):
@@ -19,12 +20,14 @@ import android.os.SystemClock
  *   判定命令只看状态字节 0xBF(protocol §1);未知 CC 一律忽略(铁律 5);
  * - 电脑 → 手机命令表(protocol §3.2):CC102 网格档位回显 / CC103 BPM(值 + 40)/
  *   CC104 心跳(bit0-3 序号,bit5 试听位)/ CC105-106 协议版本 / CC107 feature
- *   掩码(bit4 = UDP 能力,本端忽略不参与判定);108-111 保留忽略;
+ *   掩码(bit0 = 电脑实时监听开 → 本地合成静音仲裁,design §13.2-8;bit4 = UDP
+ *   能力,仅展示诊断);108-111 保留忽略;
  * - 手机 → 电脑命令表(protocol §3.1):CC112 网格档位目标(绝对 0-9,发送前本地
- *   clamp)/ CC113 撤销 / CC114 休止 / CC115 试听开关(脉冲类只发 127)/
+ *   clamp)/ CC113 撤销 / CC114 空音 0(休止/空推进)/ CC115 试听开关(脉冲类只发
+ *   127)/ CC116 光标/BPM 遥控(1=◀ 2=▶ 3=⏮ 4=BPM−1 5=BPM+1,值域外忽略)/
  *   CC117-119 心跳束(seq + 发送失败 bit4 + 键盘活动信息位 bit5);
  * - 在线判定:电脑存活集(CC104/105/106)2.5 秒内无到达判离线——协议 §5.3 定
- *   3 秒,手机端按产品要求收紧到 2.5 秒驱动卷帘控制行显隐(更严格,不影响协议);
+ *   3 秒,手机端按产品要求收紧到 2.5 秒(更严格,不影响协议);
  * - 版本握手内嵌心跳:电脑 MAJOR 与本端不同 → 降级「仅音符」:忽略电脑状态集
  *   (CC102/103/107),存活集照常收发与判定(protocol §6)。
  *
@@ -59,6 +62,7 @@ class CommandLink(
         val gridIndex: Int,      // 当前档位(乐观本地值,CC102 回显校正)
         val bpm: Int,            // CC103 还原后的 BPM(40-239)
         val auditionOn: Boolean, // CC104 bit5 回显(试听开启中)
+        val monitorOn: Boolean,  // CC107 bit0:电脑实时监听开(本地合成静音仲裁,§13.2-8)
     )
 
     companion object {
@@ -67,11 +71,20 @@ class CommandLink(
         // ---- 手机 → 电脑(protocol §3.1)----
         const val CC_GRID_TARGET = 112     // 网格档位目标(绝对 0-9;域外值仅电脑侧定义)
         const val CC_UNDO = 113            // 撤销脉冲(127)
-        const val CC_REST = 114            // 休止/空推进脉冲(127)
+        const val CC_REST = 114            // 空音 0/空推进脉冲(127;手机 UI 名,§13.1-P3)
         const val CC_AUDITION_TOGGLE = 115 // 试听开关脉冲(127)
+        const val CC_CURSOR_CTRL = 116     // 光标/BPM 遥控(值域 1-5,§13.1-P4;0/6-127 忽略)
         const val CC_TX_HEARTBEAT = 117    // 手机心跳(存活集)
         const val CC_TX_MAJOR = 118
         const val CC_TX_MINOR = 119
+
+        // CC116 值域(protocol §3.1 v1.2):1=◀ 左移一格 2=▶ 右移一格 3=⏮ 回 tick 0
+        // 4=BPM−1 5=BPM+1;0=抬起忽略;6-127 保留,接收端忽略不钳位
+        const val CURSOR_OP_LEFT = 1
+        const val CURSOR_OP_RIGHT = 2
+        const val CURSOR_OP_HOME = 3
+        const val CURSOR_OP_BPM_DOWN = 4
+        const val CURSOR_OP_BPM_UP = 5
 
         // ---- 电脑 → 手机(protocol §3.2)----
         const val CC_GRID_ECHO = 102     // 网格档位回显(状态集,降级忽略)
@@ -79,7 +92,10 @@ class CommandLink(
         const val CC_RX_HEARTBEAT = 104  // 电脑心跳(存活集)
         const val CC_RX_MAJOR = 105      // 电脑协议 MAJOR(存活集)
         const val CC_RX_MINOR = 106      // 电脑协议 MINOR(存活集)
-        const val CC_FEATURE = 107       // feature 掩码(bit4=UDP 能力通告,protocol §9.5;本端忽略)
+        const val CC_FEATURE = 107       // feature 掩码(bit0=电脑实时监听;bit4=UDP 能力)
+
+        /** CC107 bit0 = 实时监听(GS Wavetable 直通)开 → 本地合成静音仲裁(§13.2-8) */
+        const val FEATURE_MONITOR_BIT = 0x01
 
         // ---- 心跳值位域 ----
         const val HB_SEQ_MASK = 0x0F       // bit0-3:序号(模 16 回绕)
@@ -100,7 +116,7 @@ class CommandLink(
         const val DEFAULT_GRID_INDEX = 1 // 默认档 1/8 音符 = 240 tick(design §12.5 对齐 X Studio)
         const val DEFAULT_BPM = 120
         const val PROTOCOL_MAJOR = 1
-        const val PROTOCOL_MINOR = 1 // v1.1:新增 UDP 传输层与 CC107 bit4(design §12.9)
+        const val PROTOCOL_MINOR = 2 // v1.2:启用空闲位 CC116 光标/BPM 遥控(design §13.9)
 
         /** 心跳超时:2.5 秒无存活集判离线(ask 定稿;协议 §5.3 为 3s,此处收紧) */
         const val ALIVE_TIMEOUT_MS = 2500L
@@ -126,6 +142,7 @@ class CommandLink(
     private var gridIndex = DEFAULT_GRID_INDEX
     private var bpm = DEFAULT_BPM
     private var auditionOn = false
+    private var monitorOn = false
     private var keyboardActive = false
     private var rxSynced = false
     private var rxSeq = 0
@@ -170,6 +187,7 @@ class CommandLink(
         gridIndex = DEFAULT_GRID_INDEX
         bpm = DEFAULT_BPM
         auditionOn = false
+        monitorOn = false
         rxSynced = false
         rxSeq = 0
         rxStatus = 0
@@ -267,7 +285,15 @@ class CommandLink(
                     emit()
                 }
             }
-            CC_FEATURE -> Unit      // feature 掩码:bit4=UDP 能力仅供展示诊断(protocol §9.5),本端忽略
+            CC_FEATURE -> if (!degraded) {
+                // bit0 = 电脑实时监听开(§13.2-8 并存仲裁);bit4=UDP 能力仅诊断,本端忽略。
+                // 降级时忽略 CC107(protocol §6),monitorOn 按未知=false 处理(§13.12 已登记)
+                val m = d2 and FEATURE_MONITOR_BIT != 0
+                if (m != monitorOn) {
+                    monitorOn = m
+                    emit()
+                }
+            }
             else -> Unit            // 未知 CC 一律忽略(铁律 5;含保留 108-111)
         }
     }
@@ -322,16 +348,25 @@ class CommandLink(
         sendCc(CC_TX_MINOR, PROTOCOL_MINOR)
     }
 
-    /** 命令仅在「在线且未降级」时发送(降级 = 仅音符模式,protocol §6) */
-    private fun canCommand(): Boolean = running && alive && !degraded
+    /**
+     * 命令发送门(§13.1-P2:控制行常驻,未连接可点):
+     * running && !degraded——去掉 alive 门,传输就绪即发;电脑未在线时发送静默
+     * 丢弃(UdpLink 无目标即 return / MidiEngine 队列积压计失败),不会误执行
+     * (电脑端有自己的 commands_enabled 门)。降级 = 仅音符模式,protocol §6。
+     */
+    private fun canCommand(): Boolean = running && !degraded
 
     /** 网格 ± 步进:按本地档位 ±1 后发绝对目标 CC112(本地 clamp 0-9,合法域内行为) */
     fun onGridStep(delta: Int) {
         if (!canCommand()) return
         val target = (gridIndex + delta).coerceIn(0, GRIDS.size - 1)
         if (target == gridIndex) return
-        gridIndex = target // 乐观更新,CC102 回显校正
-        emit()
+        if (everAlive) {
+            // 乐观更新门(§13.1-P2):曾收到心跳才有 CC102 回显校正;neverAlive 只发不翻,
+            // 否则离线改了档位、上线又被回显弹回
+            gridIndex = target
+            emit()
+        }
         sendCc(CC_GRID_TARGET, target)
     }
 
@@ -339,8 +374,10 @@ class CommandLink(
     fun onGridPick(index: Int) {
         if (!canCommand()) return
         if (index !in GRIDS.indices) return
-        gridIndex = index
-        emit()
+        if (everAlive) { // 乐观更新门同 onGridStep(§13.1-P2)
+            gridIndex = index
+            emit()
+        }
         sendCc(CC_GRID_TARGET, index)
     }
 
@@ -354,9 +391,36 @@ class CommandLink(
 
     fun onAuditionToggle() {
         if (!canCommand()) return
-        auditionOn = !auditionOn // 乐观翻转,CC104 bit5 回显校正
-        emit()
+        if (everAlive) {
+            // 乐观翻转门(§13.1-P2):neverAlive 时无 CC104 bit5 回显校正,翻上去要悬到上线才灭
+            auditionOn = !auditionOn
+            emit()
+        }
         sendCc(CC_AUDITION_TOGGLE, PULSE_ON)
+    }
+
+    /**
+     * 播放线遥控(§13.1-P4,协议 CC116 v1.2):op = CURSOR_OP_LEFT/RIGHT/HOME(1-3),
+     * 值域外一律不发(0/6-127 为保留域,protocol §3.1)。导航类操作,无乐观本地状态。
+     */
+    fun onCursorOp(op: Int) {
+        if (!canCommand()) return
+        if (op !in CURSOR_OP_LEFT..CURSOR_OP_HOME) return
+        sendCc(CC_CURSOR_CTRL, op)
+    }
+
+    /**
+     * BPM ±1(§13.1-P4,CC116 值 4/5):delta ∈ -1..1。乐观本地 ±1(显示层)受
+     * everAlive 门约束——neverAlive 只发不翻,等 CC103 回显校正;电脑端逐条钳 40-239。
+     */
+    fun onBpmStep(delta: Int) {
+        if (!canCommand()) return
+        if (delta !in -1..1 || delta == 0) return
+        sendCc(CC_CURSOR_CTRL, if (delta < 0) CURSOR_OP_BPM_DOWN else CURSOR_OP_BPM_UP)
+        if (everAlive) {
+            bpm = (bpm + delta).coerceIn(40, 239)
+            emit()
+        }
     }
 
     /** 键盘是否有活动音符(心跳 bit5 信息位,电脑端仅 UI 指示) */
@@ -366,7 +430,10 @@ class CommandLink(
 
     private fun emit() {
         listener.onRollStateChanged(
-            RollState(alive, everAlive, degraded, pcMajor, pcMinor, gridIndex, bpm, auditionOn)
+            RollState(
+                alive, everAlive, degraded, pcMajor, pcMinor,
+                gridIndex, bpm, auditionOn, monitorOn
+            )
         )
     }
 }

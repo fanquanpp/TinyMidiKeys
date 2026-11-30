@@ -71,14 +71,14 @@
             android:text="@string/panic" />
     </LinearLayout>
 
-    <!-- 卷帘控制行(步进录入遥控):默认隐藏,收到电脑心跳后显示,2.5 秒无心跳自动隐藏 -->
+    <!-- 卷帘控制行(步进录入遥控,常驻显示不依赖连接状态;降级时逐钮置灰,design §13.1-P2)
+         布局:网格− | 1/8▾ | 网格+ | 空音0 | ◀ | ▶ | ⏮ | 试听 | BPM− | BPM 120 | BPM+ -->
     <LinearLayout
         android:id="@+id/rollRow"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:visibility="gone"
         android:paddingStart="8dp"
         android:paddingEnd="8dp"
         android:paddingTop="4dp"
@@ -90,8 +90,8 @@
             android:layout_height="wrap_content"
             android:minWidth="0dp"
             android:minHeight="0dp"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
             android:paddingTop="6dp"
             android:paddingBottom="6dp"
             android:textSize="11sp"
@@ -106,11 +106,11 @@
             android:layout_height="wrap_content"
             android:minWidth="0dp"
             android:minHeight="0dp"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
             android:paddingTop="6dp"
             android:paddingBottom="6dp"
-            android:textSize="12sp"
+            android:textSize="11sp"
             android:textStyle="bold"
             android:textAllCaps="false"
             android:backgroundTint="@color/panel"
@@ -123,8 +123,8 @@
             android:layout_height="wrap_content"
             android:minWidth="0dp"
             android:minHeight="0dp"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
             android:paddingTop="6dp"
             android:paddingBottom="6dp"
             android:textSize="11sp"
@@ -140,8 +140,8 @@
             android:layout_marginStart="8dp"
             android:minWidth="0dp"
             android:minHeight="0dp"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
             android:paddingTop="6dp"
             android:paddingBottom="6dp"
             android:textSize="11sp"
@@ -156,8 +156,8 @@
             android:layout_height="wrap_content"
             android:minWidth="0dp"
             android:minHeight="0dp"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
             android:paddingTop="6dp"
             android:paddingBottom="6dp"
             android:textSize="11sp"
@@ -169,13 +169,65 @@
             android:text="@string/rest" />
 
         <Button
+            android:id="@+id/btnCursorLeft"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:textSize="11sp"
+            android:textAllCaps="false"
+            android:backgroundTint="@color/btn_normal"
+            android:textColor="@color/white"
+            android:contentDescription="@string/cursor_left_desc"
+            android:text="@string/cursor_left" />
+
+        <Button
+            android:id="@+id/btnCursorRight"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:textSize="11sp"
+            android:textAllCaps="false"
+            android:backgroundTint="@color/btn_normal"
+            android:textColor="@color/white"
+            android:contentDescription="@string/cursor_right_desc"
+            android:text="@string/cursor_right" />
+
+        <Button
+            android:id="@+id/btnCursorHome"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:textSize="11sp"
+            android:textAllCaps="false"
+            android:backgroundTint="@color/btn_normal"
+            android:textColor="@color/white"
+            android:contentDescription="@string/cursor_home_desc"
+            android:text="@string/cursor_home" />
+
+        <Button
             android:id="@+id/btnAudition"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:minWidth="0dp"
             android:minHeight="0dp"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
             android:paddingTop="6dp"
             android:paddingBottom="6dp"
             android:textSize="11sp"
@@ -183,6 +235,24 @@
             android:backgroundTint="@color/btn_normal"
             android:textColor="@color/white"
             android:text="@string/audition" />
+
+        <Button
+            android:id="@+id/btnBpmDown"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:textSize="11sp"
+            android:textAllCaps="false"
+            android:backgroundTint="@color/btn_normal"
+            android:textColor="@color/white"
+            android:contentDescription="@string/bpm_down_desc"
+            android:text="@string/bpm_down" />
 
         <TextView
             android:id="@+id/lblBpm"
@@ -193,9 +263,26 @@
             android:text="@string/bpm_default"
             android:textSize="11sp"
             android:textColor="@color/text_dim" />
+
+        <Button
+            android:id="@+id/btnBpmUp"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:textSize="11sp"
+            android:textAllCaps="false"
+            android:backgroundTint="@color/btn_normal"
+            android:textColor="@color/white"
+            android:contentDescription="@string/bpm_up_desc"
+            android:text="@string/bpm_up" />
     </LinearLayout>
 
-    <!-- 控制行(单行合并:八度 / 延音 / 力度 / 通道) -->
+    <!-- 控制行(单行合并:八度 / 本地声音 / 通道) -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -249,7 +336,7 @@
             android:text="@string/oct_up" />
 
         <Button
-            android:id="@+id/btnSustain"
+            android:id="@+id/btnLocalSound"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
@@ -263,43 +350,13 @@
             android:textAllCaps="false"
             android:backgroundTint="@color/btn_normal"
             android:textColor="@color/white"
-            android:text="@string/sustain" />
-
-        <Button
-            android:id="@+id/btnVelMode"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:minWidth="0dp"
-            android:minHeight="0dp"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:paddingTop="6dp"
-            android:paddingBottom="6dp"
-            android:textSize="11sp"
-            android:textAllCaps="false"
-            android:backgroundTint="@color/btn_normal"
-            android:textColor="@color/white"
-            android:text="@string/vel_mode_fixed" />
-
-        <SeekBar
-            android:id="@+id/velSeek"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginStart="8dp"
-            android:max="127"
-            android:progress="100" />
+            android:contentDescription="@string/local_sound_desc"
+            android:text="@string/local_sound_on" />
 
         <TextView
-            android:id="@+id/velLabel"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:minWidth="30dp"
-            android:gravity="center"
-            android:text="100"
-            android:textSize="11sp"
-            android:textColor="@color/text_dim" />
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
 
         <Spinner
             android:id="@+id/channelSpin"
