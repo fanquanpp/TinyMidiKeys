@@ -1,6 +1,33 @@
 本文档与 MidiCompanion 仓库 docs/ 同步维护,协议变更须两仓同时修订
-
 # TinyMidiKeys + MidiCompanion 架构设计 v1.0
+
+## 文档地图
+
+| 章节 | 内容 |
+| --- | --- |
+| §1 | 总体架构与目标工作流(USB/WiFi 双传输、X Studio 文件导入工作流) |
+| §2 | 仓库布局(两独立仓库;2.1 TinyMidiKeys / 2.2 MidiCompanion) |
+| §3 | 电脑端技术栈(Python 3.14 + PySide6_Essentials,不引 mido) |
+| §4 | 手机端二次开发范围 |
+| §5 | 协议摘要(全文见 [protocol.md](protocol.md),spec_version 1.2) |
+| §6 | 步进录入引擎(数据模型/和弦窗口 90ms/网格切分) |
+| §7 | 卷帘 UI 规格(roll.py / app.py) |
+| §8 | companion.py 入口契约(--selftest 门禁) |
+| §9 | 缝合与许可出处登记表 |
+| §10-§11 | 实测检查记录 / 风险与未验证项 |
+| §12 | v2 迭代规格(12.5 X Studio 对齐 / 12.6 连接扩展 / 12.7 打包) |
+| §13 | v3 迭代规格(13.2 随身钢琴 / 13.8 简谱导出 / 13.9 协议 v1.2 增量) |
+| §14 | v4 迭代规格(14.1 工具栏 / 14.4 键盘美化缝合 / 14.5 四工具编辑器 / 14.9 发布) |
+
+配套文档:
+
+- 协议规范:[protocol.md](protocol.md)(主本,两仓同步维护)
+- 简谱导出调研:[research/jianpu-export.md](research/jianpu-export.md)
+  (§0 一句话结论:自写纯标准库转换器 + jianpu-ly 可选 PDF 后端)
+- LMMS 二次开发评估:[research/lmms-evaluation.md](research/lmms-evaluation.md)
+  (结论先行:不建议转 LMMS,继续自研)
+- 蓝牙 BLE-MIDI 结论:本文 §12.6
+- 副本:TinyMidiKeys/docs/ 下 design.md / protocol.md 各存一份(同步纪律见下)
 
 > 本文档由架构设计阶段产出,存于 `MidiCompanion/docs/design.md`,并由仓库整理员
 > 复制一份到 `TinyMidiKeys/docs/design.md`。配套协议规范见同目录 `protocol.md`
@@ -1691,3 +1718,437 @@ APK app-debug.apk 实测 886,254 B;git 全局 user.name/email 未配置。
    :270(port.send),protocol.md :24/:37/:38/:44 四处已改;
    §13.2-1 缓冲单位统一(getMinBufferSize 返回字节,2048 帧×2B)与
    §13.2-8 setMuted 翻转即 30ms 斜坡收音(评审建议采纳)。
+
+---
+
+## 14. v4 迭代规格(2026-11-30 定稿)
+
+> **范围**:用户第 4 轮迭代诉求 F1-F9(编号沿用任务书)。基线 = 迭代三已
+> 交付并发布(电脑端 v0.3.0 Release/APP_VERSION 1.2.0,手机端 v1.3.0
+> Release/versionCode 4,均已装机)。§1-§13 不变。
+> **行号引用**:2026-11-30 本设计轮与独立评审轮对两仓库 Read/grep/命令
+> 实测(评审轮修正了 HEAD 前移带来的漂移,见 §14.0);工作区状态盘点见
+> §14.0。
+> **协议**:v4 无新增 CC/值域/传输语义(F5 编辑为纯电脑端本地功能,F2 为纯
+> 手机端布局改动),protocol.md **维持 spec_version 1.2 不升版**;两仓
+> protocol.md 本轮零改动。任务书中"CC84/85/86 播放线遥控"经全仓 grep
+> `CC8[456]` 零命中实为 **CC116**(link.py:37 CC_CURSOR_CTRL=116,
+> protocol.md §3.1 :78),按落盘事实结案,不构成协议变更。
+> **版本矩阵**:MidiCompanion **1.2.0 → 1.3.0**;TinyMidiKeys
+> **1.3(versionCode 4)→ 1.4(versionCode 5)**;协议握手不变。
+> **验收口径(本轮恢复全量真机测试,较 v3 收紧)**:桌面端每条目 = 代码 +
+> `python companion.py --selftest` / `--smoke` 全绿 + QT_QPA_PLATFORM=
+> offscreen PrintWindow 截图人工比对;手机端每条目 = 代码 +
+> `tools/gradle-build.bat assembleDebug` 退出码 0 + **adb 真机安装/截屏/
+> input tap 实测**(Redmi K60 Ultra,延续迭代二/三全量真机要求)。
+> **独立性口径(F7)**:两端各自"拔线可用"是验收项,不是口号——逐条给出
+> 拔线场景操作步骤(§14.7)。
+
+### 14.0 基线盘点(本轮实测:git log/status/diff + 逐文件 Read/grep;独立评审轮修订)
+
+两仓 HEAD 与工作区(实测命令:`git -C <repo> log --oneline -3`、
+`git -C <repo> status --short`、`wc -l <files>`;**评审轮复核 2026-11-30
+22:20**:两仓 HEAD 已前移——MidiCompanion **2eecd19** "v0.3 电脑端迭代:
+琴键缩放聚焦/真实感/C键红点/小节标尺/播放线边界"、TinyMidiKeys **411507f**
+"v1.3 手机端迭代:随身钢琴+控制常驻+播放线遥控";`git rev-parse origin/master
+HEAD` 两仓均相同(已推送);MidiCompanion 工作区仅剩 `M docs/design.md`
+(即本 §14 增补),TinyMidiKeys 工作区干净):
+
+| 仓库 | HEAD(= origin/master) | 工作区 |
+|---|---|---|
+| MidiCompanion | **2eecd19** "v0.3 电脑端迭代…" | 仅 M docs/design.md(本节) |
+| TinyMidiKeys | **411507f** "v1.3 手机端迭代…" | 干净 |
+
+**迭代三成果已全部提交进 HEAD**(2eecd19 含 roll.py:85 COL_C_DOT 红点、
+jianpu.py、CC116;411507f 含 LocalSynth.kt/控制行常驻);远端与 Release
+现状见 §14.9(F9 按既有仓库口径重写)。
+
+F2 结论(实测;**评审轮以产物与真机证据复核后修订**):控制行常驻**已随
+411507f 构建进 07:42 的 app-debug.apk 并已发布、已装机**——证据链:
+①`aapt dump xmltree app-debug.apk res/layout/activity_main.xml`(build-tools
+34.0.0)显示静态布局:line=85 的 rollRow LinearLayout 内含 **11 个 Button**,
+全 APK 该布局共 16 个 Button,无 visibility 动态控制节点;
+②`dexdump -d classes3.dex`(MainActivity 所在 dex,`Class descriptor:
+'Lcom/fanqu/tinymidikeys/MainActivity;'` @dex3)全 dex 文本
+`grep -c setVisibility` = **0**,renderRoll 方法体仅 setText/setEnabled;
+③真机(adb devices: a5c4e730)`dumpsys package com.fanqu.tinymidikeys`:
+versionCode=4 / versionName=1.3 / **lastUpdateTime=2026-11-30 20:27:29**;
+④`cmp` 本地 app-debug.apk 与 Release v1.3.0 资产 TinyMidiKeys-v1.3.0-debug.apk
+**逐字节相同**(877,952 B)。源代码侧(activity_main.xml:74-284 静态
+rollRow、MainActivity.kt:359-388 renderRoll 只置灰、CommandLink.kt:357
+canCommand 无 alive 门、`grep .visibility MainActivity.kt` 零命中)与产物
+一致。**因此"根因 = 手机跑旧 APK"的最初断言被推翻**:若 20:27 装的
+就是该包,常驻布局应已生效。症状真实存在,真实根因未定位——候选:用户
+观察的是更早的会话/记忆、或该包在某场景下仍表现异常(如连接态某路径
+触发布局变化)。**F2 收口改为:先复现、再下结论**(§14.2),不得按
+"仅重装即可"结案。
+
+### 14.1 F1 电脑端工具栏溢出(固定两行 + 最小宽度强制)
+
+**根因(实测)**:app.py:432 `tb.setFixedHeight(42)` 单行 QToolBar;
+TOOLBAR_QSS(app.py:58-74)`min-width: 52px; padding: 0 10px`。现有控件
+23 个(12 QToolButton + 4 QLabel + combo_keys/combo_grid/spin_bpm +
+导出×2 + lbl_phone),逐个按 min-width 累加 ≈1700px+;1280 宽窗口可用
+~1264px → 右侧"导出 MID / 导出简谱 / 手机:--"被裁。QToolBar 默认不换行
+不折叠,超出即丢(与盘点一致:app.py:431-434 + :439-532 共 26 处
+addWidget/addSeparator)。
+
+**方案:固定两行,不许动态增减行、不做自适应折叠**(自适应仅在 <1280px
+时仍裁切,违背 F1"任何窗口宽度下全部按钮可用";1280 是最低支持宽度,
+两行在 1280 下核算有余量,见下):
+
+```
+第 1 行(工程/撤销/步进/光标):新建 | 打开 | 保存 ‖ 撤销 | 重做 | 空音0 ‖ ⏮ ◀ ▶
+第 2 行(监听/视图/参数/工具/导出):监听 | 试听 ‖ 琴键[2▾] 聚焦 ‖ 网格[1/8▾] BPM[120] 拍号[4/4▾] ‖ [选中][画笔][橡皮][分割] ‖ 导出MID | 导出简谱 ‖ 手机:-- 
+```
+
+实现:
+1. `self.addToolBarBreak()` 后 `self.addToolBar("edit")` 建第二行 `tb2`,
+   同样 `setMovable(False)`、`setFixedHeight(40)`(第 1 行保持 42;两行
+   合计 82px,roll 区 setMinimumSize(640,360) 不变)。
+2. QSS 收紧:QToolButton `min-width: 44px; padding: 0 8px`(app.py:61);
+   ⏮◀▶ 与 §14.5 四个工具按钮走新类
+   `QToolButton[iconBtn="true"] { min-width: 28px; padding: 0 4px; }`
+   (_tool_button 加 icon 参数 setProperty)。
+3. **最小宽度强制(评审必改)**:app.py:401 仅 `self.resize(1280, 760)`,
+   无 setMinimumWidth——用户缩窗 <1280 时固定两行必然再裁,与 F1"任何
+   窗口宽度下全部按钮可用"矛盾。实现:`self.setMinimumWidth(1280)`
+   (MainWindow.__init__,resize 前);随之 --smoke 既有 resize 极值断言
+   (app.py:1173 `win.resize(700, 380)`,run_smoke 函数体内)改为 resize 后断言
+   `win.width() >= 1280`(钳制生效)。
+4. **1280px 无遮挡核算(评审必改:按 QSS 盒模型重算)**:QSS min-width
+   作用于**内容盒**,左右 padding 8×2 + 边框 1×2 需另加——两字文字钮
+   实宽 ≈ max(44, 文本) + 16 + 2 ≈ **62px**(非 44px),icon 钮 ≈ 28+8+2
+   = 38px。重算(实测口径,ppt 由实现轮以 --smoke geometry 断言兜底):
+   第 1 行 = 6×62 + 3×38 + 6×6 ≈ **522px**;
+   第 2 行 = 监听/试听/聚焦/吸附/导出MID 5×62=310 + 导出简谱(4字)≈72
+   + 琴键 38+77 + 网格 38+103 + BPM 38+117(含上下钮) + 拍号 38+89
+   + 工具组 4×38=152 + lbl_phone 80 + 8×6 separators ≈ **1202px**
+   < 1264px(1280 窗口去边框),**余量仅 ~62px**——任何字体渲染偏差都可能
+   裁掉"手机:--"。两个防线:①--smoke 在 offscreen 1280×800 下断言
+   第 2 行每个子控件 `geometry().right() <= toolbar.width()-4`
+   (**硬门,不达标即失败**);②若断言失败,预案按序:iconBtn 类再收窄
+   (28→24)、lbl_phone 移入状态栏(statusBar 永久件,app.py 已有
+   lbl_udp 先例)、导出 MID/简谱合一个带菜单的 QToolButton。
+5. 拍号由纯 QLabel(app.py:518 `_make_label("拍号 4/4")`)改 QComboBox
+   (§14.5 之末),行高不变。
+6. 工具组 4 个编辑按钮(§14.5)放第 2 行末段前,X Studio 截图样式:
+   icon-only 28×28 互斥 checkable,与 F1/F2/F3/F4 快捷键并存(快捷键 =
+   同一 QAction 的 shortcut;F3/F4 全仓 grep 零占用,实测无冲突)。
+
+验收:
+- [ ] MainWindow setMinimumWidth(1280) 生效:--smoke(app.py:1173
+      resize(700,380) 处)后断言实际宽度 ≥1280;
+- [ ] --smoke 两行 geometry 断言(offscreen 1280×800)通过(硬门);
+- [ ] PrintWindow 截图 1280 宽与 1920 宽各一张,第 2 行末尾"手机:--"
+      完整可见(人工比对);
+- [ ] `python companion.py --selftest` / `--smoke` 全绿(本轮已预跑:
+      `python companion.py --selftest` = SELFTEST PASS 退出码 0;
+      `QT_QPA_PLATFORM=offscreen python companion.py --smoke` = 退出码 0;
+      实现轮改码后须重跑留档)。
+
+### 14.2 F2 手机端控制行常驻收口(先复现症状,再定位根因)
+
+**口径修订(评审必改)**:常驻布局已随 411507f 构建、发布、装机
+(证据链见 §14.0:APK 内 rollRow 静态 11 Button、dex 零 setVisibility、
+真机 20:27 已装 v1.3、本地包与 Release 资产逐字节相同)。"旧 APK"
+假设不成立,**症状真实存在但根因未定位**。本轮收口按"复现优先"执行:
+
+1. **复现(第一优先)**:真机 a5c4e730 上以当前已装包
+   (versionCode 4,lastUpdateTime 2026-11-30 20:27:29)冷启动 →
+   `adb exec-out screencap` 截图 → 人工核对 rollRow 是否可见;
+   再插 USB 连接电脑 → 截图 → 比对是否"连接后新增一行"。
+   - 若**无法复现**(常驻已生效):向用户确认其观察场景(会话时间/版本),
+     F2 以"已生效 + 复现失败记录"结案,留档两张截图;
+   - 若**复现成功**:按截图定位异常路径(如某连接态代码改了布局、
+     rollRow 被挤出屏等),再修。
+2. **显隐逻辑审查清单(三项零命中为过,本轮已在产物/源码双侧核实)**:
+   ① MainActivity.kt 无任何 `.visibility` 赋值;② renderRoll(:359-388)
+   只 `isEnabled` 置灰;③ CommandLink.kt:357 canCommand 无 alive 门;
+   ④ APK dex(classes3,MainActivity 所在)零 setVisibility 调用。
+3. **3200px 横屏宽度核算(评审修订:density 实测 560 非 480)**:
+   `adb shell wm density` = **560**(缩放 3.5),`wm size` = 1440x3200,
+   可用宽度 = 3200/3.5 ≈ **914dp**(不是最初文档的 1050dp)。按实际标签
+   (网格−/1/8▾/网格+/空音0/◀/▶/⏮/试听/BPM−/BPM 120/BPM+,11sp 中文
+   ≈15dp/字、数字 ≈8dp/字 + paddingH 12dp/钮)最坏组合(1/128▾ +
+   BPM 239)逐项累加 ≈ **586dp** < 914dp,**单行成立,余量 ~328dp**。
+   **lblBpm 有 `layout_weight="1"`(activity_main.xml:258-262 实测,
+   宽 0dp 吃掉行内全部余量)是本行不溢出的主要保险**——BPM 标签伸缩
+   吸收差值,其余按钮 wrap_content 不受字体偏差影响。结论:保持单行
+   (行数恒 1,天然满足"不许动态增减行");留档本次 560dpi 核算。
+
+验收(真机,全量):
+- [ ] 复现轮截图两张(未连接/已连接)留档,并给出明确结论
+      (复现失败→结案记录;复现成功→根因定位记录);
+- [ ] 若出修复代码:`tools/gradle-build.bat assembleDebug` 退出码 0 +
+      adb install -r + 重复复现流程验证修复;
+- [ ] 未连接时点击「试听」无崩溃无发声(logcat 无 FATAL)。
+
+### 14.3 F3 C 音红点复查(定位修订:代码已在最新 exe 中,视觉太弱是主因)
+
+**定位结论(评审轮实测修订,原"旧 exe 不含红点代码"的表述被推翻)**:
+红点代码**已随 2eecd19 提交进 HEAD**(roll.py:85 COL_C_DOT、:307-310
+drawEllipse 实测在位),且**17:03 构建的 dist/companion/companion.exe
+内嵌 PYZ 已含红点代码**——实测:解析 build/pyinstaller/companion/PYZ-00.pyz
+(mtime 17:03)TOC,`marshal.loads` 后 zlib 解压 roll 模块(60,565 字节),
+`b'D96A6A'` 命中 **1 次**。评审轮曾断言该 exe 与 Release v0.3.0 的
+MidiCompanion-v0.3.0-win64.zip 内 exe 同一构建,**本轮未能复验**
+(42MB 下载网速 ~5-12KB/s,35 分钟未完成已放弃);本地 17:03 构建
+PYZ 已直接证实(D96A6A ×1 / roll 模块 60,565 字节),zip 同一性留待
+网络良好时复验或由实现轮按本节验收口径确认。
+**因此"用户运行的 exe 根本不含红点代码"不成立**:真实根因只能是
+①视觉太弱(3px 半径 #D96A6A 在 ≥20px 行高下确实偏弱,C3-C5 的
+COL_KEY_ACCENT 蓝框 :304-306 同键叠画分散注意),或 ②用户运行了
+17:03 之前的更早 exe(无法证实)。**实现轮动作:先确认用户实际运行的
+exe 版本(构建时间/Release 下载记录),再按下方方案修复视觉**。
+修复方案本身不受根因修订影响,保留:
+
+修复(全部烘入 _ensure_bg 缓存,roll.py:247-324):
+1. 半径 3 → 4,色 #D96A6A → **#E05A4E**(对比度提高);仍只画
+   `pitch % 12 == 0` 的白键 C(pitch_to_y 白键行),圆心 x=10、y 行居中。
+2. 加 1px 深描边 `QPen(QColor("#7A2E28"), 1)`,浅底深边白键上可辨;
+   同键 accent 蓝框让位——`pitch % 12 == 0` 时跳过 :304-306 的
+   drawRect(消除同键叠画)。
+3. 绘制顺序固定为:渐变 → 键描边 → accent → **红点** → 音名文本
+   (几何上红点 x=10 与右对齐文本不相交,顺序调整属防御,防将来
+   label 改左对齐遮挡)。
+
+验收:
+- [ ] offscreen PrintWindow 截图:红点在 C2..C6 每个 C 键可见、无蓝框
+      叠画;琴键 2 八度(默认)与 4 八度(row_h 最小)各一张人工比对;
+- [ ] 确认用户实际运行的 exe 版本(构建时间/下载记录)并留档;
+- [ ] 新 exe 发布后用户复验;`--selftest`/`--smoke` 全绿。
+
+### 14.4 F4 钢琴键盘美化(JDXI-Editor 绘制缝合 + Noteahead 参数翻译)
+
+**选型(候选许可证本轮实测)**:`gh api repos/<repo> --jq .license.spdx_id`
+逐个验证——markxbrooks/JDXI-Editor = **MIT**(LICENSE 文件实测:内容含
+"MIT License … Copyright (c) 2025 Mark Brooks");ouestlabs/audio-ui =
+MIT(220★);clinuxrulz/tool-kitty = Unlicense;juzzlin/Noteahead 与
+pedrolcl/VMPK = GPL-3.0(**只可读参数不搬代码**);OpenNBS = GPL-3.0。
+**缝合主源 = JDXI-Editor**(MIT,纯 PySide6 QPainter,与本项目同栈;
+jdxi_editor/ui/widgets/piano/key.py 232 行本轮已全文读取,绘制段
+:177-204 渐变、:41-44 按压高亮条、:46 描边);**视觉增强参数 =
+Noteahead VirtualKeyboard.qml**(GPL → 只翻译数值不复制代码,走 §9
+"GPL 仅参考思路"先例)。
+
+**缝合方案(改 roll.py:278-324 _ensure_bg 键盘列段,不改控件结构)**:
+
+| 项 | 现值(roll.py 实测) | 改为(出处) |
+|---|---|---|
+| 白键渐变 | 2-stop COL_KEY_W_TOP→W_BOT(:289-294) | 4-stop:顶缘 ×1.12 暗缘、8% 处 ×1.02、中段 #FFF、底 #F0F0F0(Noteahead 数值);按下 ×1.22/1.10 |
+| 黑键渐变 | 2-stop COL_KEY_B_TOP→COL_KEY_BLACK(:287-288) | 4-stop #333→#000→#111 + 底部 2px #000 投影层(Noteahead);按下顶 #505050(JDXI key.py:26-27) |
+| 键缝 | COL_KEY_DIVIDER 单色底块(:277) | 白键间 1px #5F5F5F 暗缝 + 相邻 1px 白 α0.6 亮缝成对(Noteahead) |
+| 黑键几何 | 黑键与白键同高整行块(:283-285) | **骑缝真黑键**:高 = row_h×0.62、宽 = 白键宽×0.62(ouestlabs audio-ui piano.ts 布局数学,MIT),画在两白键交界处,底下垫 α0.3 黑投影;row_h<20px 时回退现整行块(与渐变降级共用阈值) |
+| 键描边 | 无 | 1px QColor(60,60,60)(JDXI key.py:46) |
+| 按压反馈 | pressed_pitch 整键变色 overlay(:384-397 paintEvent) | 保留 overlay + 叠加键底 4px QColor(255,0,0,100) 高亮条(JDXI key.py:41-44);P8 语义不变 |
+| C 标注 | 音名文本 :314-318 + 红点(§14.3) | 保留;红点色备选 JDXI MIDDLE_C_COLOR #D0473B(经 §14.3 深描边后视觉同级,实现轮二选一) |
+
+不回归约束(逐项验收):行高缩放(octaves_visible 1-4,roll.py:142-157)、
+聚焦(focus_content :716)、音名标注(白键全标/黑键 SHOW_BLACK_LABELS :80)、
+红点(§14.3)、键盘列点击试听(mousePressEvent :484-491)、按压 overlay
+(pressed_pitch)、_bg_key 缓存键(roll.py:254-257 含 row_h)继续生效;
+黑键骑缝几何**不新增缓存键维度**。
+
+验收:
+- [ ] offscreen PrintWindow 截图 row_h 三档(≈96/48/20),立体感人工
+      比对照 PianoView.kt 色板(白 #F3F1EC / 黑 #17191F,:221-224)不低于;
+- [ ] 键盘列点击试听、C 红点、音名、缩放、聚焦逐项操作回归通过;
+- [ ] §9 缝合表登记:JDXI-Editor(MIT,搬绘制参数)、ouestlabs/audio-ui
+      (MIT,搬布局数学)、Noteahead(GPL,仅数值翻译不搬代码)。
+
+### 14.5 F5 完整编辑器(四工具 UI + engine.split_note + 选区增强)
+
+**关键定位(实测)**:画笔/框选/移动/改长**已全部实现**——roll.py:497-505
+画笔、:517-521 框选、:566-577 移动、:579-585 改长;engine.py:282 add_note /
+:295 delete_notes / :304 move_notes / :325 resize_note 全带撤销
+(_push_undo,moves_cursor=False)。用户"不能鼠标放音符"的根因是**零 UI
+入口**:工具仅 F1/F2 快捷键切换(roll.py:679-682),工具栏无编辑工具按钮。
+F5 = 补 UI 入口 + 新增橡皮/分割 + engine.split_note + Shift 加选。
+
+实现顺序(依赖序):
+1. **engine.split_note(note, at_tick)**(engine.py 新方法,~25 行):
+   note ∈ self.notes 且 `start+min_len < at_tick < start+len-min_len`
+   (min_len = engine.grid_len(),切点由调用方先吸附)→ 删旧、加
+   `(start,pitch,vel,at-start)` 与 `(at,pitch,vel,end-at)` 两新音;
+   **单条 undo 原子项** `_push_undo(added=[左,右], removed=[旧],
+   moves_cursor=False)`(engine.py:363-368 现有语义直接满足"一次
+   Ctrl+Z 整体还原");切点不合法返回 None,调用方状态栏提示不弹窗。
+   selftest 断言:split 后 notes 数 +1、覆盖时长不变、undo 一次还原、
+   redo 一次回到两半。
+2. **roll.py 工具扩展**:`self.tool`(:111)取值扩为
+   "select"|"paint"|"erase"|"split";mousePressEvent(:481)加 erase 分支
+   (命中即 engine.delete_notes + selection.difference_update,复用右键
+   :524-530 路径)与 split 分支(_hit_note → _snap(点击 tick,:468)→
+   钳入合法内区间 → engine.split_note;None 时 statusMessage);
+   mouseMoveEvent 加 erase 拖删(沿途 _hit_note 实时删,无需矩形);
+   右键快删/rubdel 框删保留不动(:532/:598-603)。
+3. **app.py 工具栏 4 按钮**(第 2 行,§14.1):QAction("选中/画笔/橡皮/
+   分割")→ 4 个互斥 checkable QToolButton(**经 _tool_button(defaultAction=…)
+   走现有 QSS 路径,与现有按钮样式一致**;QActionGroup 互斥),checked →
+   `roll.tool`;快捷键 F1/F2 保留(roll.py:679-682),F3=橡皮、F4=分割
+   (QAction shortcut;F3/F4 全仓 grep 零占用,实测无冲突);
+   按钮 checked 态与 roll.tool 双向同步。
+4. **Shift 加选**:mousePressEvent :508-511 Ctrl 对称差旁补
+   `elif mods & ShiftModifier: self.selection.add(note)`;Ctrl 对称差、
+   空点清选区(:518-519)、Ctrl+A/Escape(:703-706)维持。
+5. **拖拽阈值**:move/resize 引入 `QApplication.startDragDistance()`:
+   |dx|+|dy| 未超阈值不置 moved、不画预览;paint/erase/split 无阈值
+   (按下即生效,X Studio 同)。
+6. **编辑发声(与监听转发共存)**:画笔落音时经 `_preview_note`
+   (app.py:806-818,GS ch2,懒开 GS)发一声并 300ms 自动 off
+   (QTimer,独占失败静默不阻塞编辑);erase 不发声、split 不发声
+   (切分非新音高);监听开关与编辑互不依赖。手机录入与鼠标编辑混用:
+   未决群组 PendingGroup(engine.py:64-82)语义不动,undo 栈混排 LIFO
+   还原(现状天然支持,如实登记)。
+7. **与步进提交的竞态(评审补充,登记为已知行为 + 缓解)**:
+   engine._commit_group(engine.py:219-232)整格替换按**值**删除与
+   [lo,hi) 相交的旧音符;若用户正拖拽某音符而手机步进提交落同一格,
+   旧音符被按值删除,松手时 move_notes(engine.py:307-311
+   `if n not in self.notes: continue`)**静默 no-op**,且 roll.selection
+   残留陈旧元组。缓解(实现轮):在 opPerformed 提交路径后统一
+   `self.selection = {n for n in self.selection if n in self.engine.notes}`
+   (一次蒸馏,覆盖 move/resize/split/外部提交全部路径);竞态本身不改
+   _commit_group 语义,登记 §14.10。
+
+验收:
+- [ ] selftest 断言 split_note 四条(见 1)全过;
+- [ ] --smoke 增补纯逻辑断言:erase 后 notes 数减一、split 后 undo 还原;
+- [ ] offscreen PrintWindow:第 2 行四工具按钮互斥 checked 态截图;
+- [ ] 开发机手测:画笔拖 3 音 → Ctrl+Z 一次全消;分割 1 拍音 →
+      Ctrl+Z → 还原;画笔落音有声(监听关/开两种状态各测一次);
+- [ ] F7 独立性:全程无手机连接完成上述操作(§14.7)。
+
+### 14.6 F6 滚轮纵向 + 明确分割线
+
+**滚轮方向翻转(实测确认现状相反)**:roll.py:633-646 wheelEvent——
+Ctrl=缩放(:636-641 保留)、Shift=纵向、**普通=横向**(:645
+set_scroll_x)。改为:**普通滚轮 = 纵向** `set_scroll_y(..., user=True)`
+(走 :195-204,user=True 置 suppress_follow 暂停纵向自动跟随,数据变更
+经 follow_data_change :215-219 恢复——机制原样复用,仅换分支);
+**Shift+滚轮 = 横向**
+`set_scroll_x(self.scroll_x + (d.y() + d.x()) / 120 * 60)`(保留现
+:645 的 d.y()+d.x() 合式,兼容倾斜滚轮)。底部横向滚动条已存在
+(RollPane.hbar :779-782)、纵向 vbar :778,无需新增。
+**已知行为(登记,非本轮引入)**:follow_cursor(roll.py:221-241)的
+水平分量在每次 locate(键盘 ←/→、标尺点击、光标类 CC116)时会覆盖
+手动横向滚动——纵向已对称解决(suppress_follow),横向无对应机制;
+若"手动横滚优先"体验要成立,可考虑对称的 suppress 机制,本轮登记为
+已知行为,不强制实现。
+
+**分割线三条(视觉规格,均 1px)**:
+1. 键盘列右缘竖线:_ensure_bg 键盘列绘制末尾(roll.py:324 p.end() 前)
+   `fillRect(KEY_W-1, RULER_H, 1, h-RULER_H)` 色用 COL_BAR(#3E444C)
+   烘入缓存;
+2. 标尺底缘整宽横线:现 :432 只画键盘列那 1px(`fillRect(0, RULER_H-1,
+   KEY_W, 1)`),扩为整宽 `fillRect(0, RULER_H-1, w, 1)`(paintEvent
+   标尺段尾,不烘缓存——标尺本就每帧重画);
+3. 工具栏底缘:TOOLBAR_QSS(app.py:59)QToolBar 加
+   `border-bottom: 1px solid #3A3F46`,两行工具栏各自生效。
+
+验收:
+- [ ] 手测:普通滚轮 = 上下移(suppress_follow 生效,光标/录入后
+      follow_data_change 恢复跟随);Shift+滚轮 = 左右移;
+- [ ] PrintWindow 截图:工具栏/键盘列/标尺三条边界线清晰可辨;
+- [ ] Ctrl+滚轮缩放回归不破;`--selftest`/`--smoke` 全绿。
+
+### 14.7 F7 两程序独立性(解耦清单,逐点实测)
+
+**电脑端现状:已基本独立**(实证):所有功能(新建/编辑/试听/导出 MID/
+导出简谱/网格/BPM)不依赖手机——monitor_on 只是转发开关(app.py:632-647),
+UdpLink 永远在听(app.py:542-548 "always listening"),lbl_phone 显示
+"手机:--"仅为状态。残留连接依赖逐点核查:
+
+| # | 依赖点 | 现状(实测) | 处置 |
+|---|---|---|---|
+| 1 | 编辑发声 | _preview_note(app.py:806-818)只走 GS,不看手机 | 不动(已独立) |
+| 2 | 撤销/重做/空音 | engine 纯本地;CC113/114 仅手机→电脑方向 | 不动 |
+| 3 | 试听 Audition | io 直发 GS,与 phone_out 无关 | 不动 |
+| 4 | 导出 MID/简谱 | smf.py/jianpu.py 纯本地 | 不动 |
+| 5 | 心跳/降级 UI | _link.online 仅影响 lbl_phone 文案与 monitor 自动关(app.py:988-995) | 不动(属"增强而非必需") |
+| 6 | 画笔落音发声(§14.5-6 新增) | — | 实现时走 GS-only 路径,不得 require 手机在线 |
+
+电脑端独立验收:**拔线全流程**(实现轮执行)——不插手机冷启动 exe →
+新建工程 → 画笔放 8 音 → 分割/移动/改长/删除 → 试听有声 → 导出 MID +
+导出简谱(两文件落盘非空)→ 全程零报错。设计轮仅核查代码路径,
+**未实际跑此流程,如实声明**。
+
+**手机端现状:随身钢琴已独立**(实证):LocalSynth.kt 本地合成,
+MainActivity.kt:483-491 onNoteOn → synth.noteOn 本地发声 + outNoteOn
+上报(两路并行互不阻塞),:393-397 setMuted 仲裁 =
+`!localSoundOn || (alive && monitorOn)`——未连接时 alive=false,本地
+照常发声;控制行常驻(§14.2)。**需解耦点:无**——连接只是增强(电脑
+监听发声、卷帘遥控、BPM 同步)。手机端独立验收:**拔线全流程**——
+不连任何设备冷启动 → 弹奏有本地声音 → 八度切换正常 → 控制行可见可点
+(发送静默)→ logcat 零 FATAL。
+
+### 14.8 F8 迭代三遗留复查(盘点结论:三项已提交进 HEAD 并发布,零项需补码)
+
+| 遗留项 | 盘点结论(实测) | v4 动作 |
+|---|---|---|
+| 简谱导出 | **已实现**:jianpu.py 369 行(PPQ=480 对齐 engine、auto_key 少升降号择调、DURATION_TABLE 全时长)、companion.py:130 export_jianpu_text(jianpu.txt/_2/_3 链)、app.py 导出对话框、selftest 含 jianpu 断言 | 随 1.3.0 发布;"拔线导出简谱落盘非空"入 §14.7 验收 |
+| 播放线遥控 | **已实现,协议为 CC116 而非任务书 CC84/85/86**(全仓 grep `CC8[456]` 零命中;link.py:37 CC_CURSOR_CTRL=116 值域 1-5;protocol.md §3.1 :78;app.py:933-962 _cursor_op/_bpm_step;手机 CommandLink.kt onCursorOp + ◀▶⏮/BPM± 按钮) | 任务书条目按 CC116 口径结案;随新 APK 真机验证(§14.2) |
+| 随身钢琴 | **已实现**:audio/LocalSynth.kt(AudioTrack 流式,30ms 斜坡收音)+ MainActivity 本地发声/仲裁 + PianoView 力度恒 100(VELOCITY_DEFAULT) | 随新 APK 真机验证(§14.7 手机端拔线流程) |
+| 迭代三存量 | **已全部提交进 HEAD 并推送**(2eecd19 / 411507f,§14.0),且已随 v0.3.0 / v1.3.0 Release 发布 | 无需补;F9(§14.9)转为增量发版 |
+
+### 14.9 F9 发布(基于既有仓库/远端/Release,增量发版;评审必改后重写)
+
+**现状(评审轮实测,推翻本节最初"新建仓库"假设)**:两仓 origin 已配置
+且已推送——`git rev-parse origin/master HEAD`:MidiCompanion
+2eecd19==2eecd19、TinyMidiKeys 411507f==411507f;`gh release list`:
+MidiCompanion **v0.3.0**(资产 MidiCompanion-v0.3.0-win64.zip,
+42,191,148 B)、TinyMidiKeys **v1.3.0**(资产 TinyMidiKeys-v1.3.0-debug.apk,
+877,952 B,与本地 07:42 包 `cmp` 逐字节相同);两仓 license 均为
+MIT(`gh repo view --json licenseInfo` 实测)。**注意命名对应关系**:
+既有 Release 标题 v0.3.0 对应 APP_VERSION=1.2.0(companion.py:39),
+本轮 v1.3.0 tag 将首次"Release 名 == APP_VERSION";在 README/Release
+说明中注明 v0.3.0↔1.2.0 对应关系,避免用户混淆。
+
+顺序(基于既有仓库,增量发版):
+1. **提交 §14 增补**:MidiCompanion 工作区仅剩 `M docs/design.md`
+   (本节),`git add docs/design.md && git commit`("v4 迭代规格定稿")
+   → push。TinyMidiKeys 无待提交改动。
+2. 开发 v4(§14.1-§14.7)→ 两仓门禁全绿 → 提交 → push。
+3. 发版:MidiCompanion bump APP_VERSION 1.2.0→**1.3.0**(companion.py:39)
+   → `build_exe.bat` → tag **v1.3.0** → `gh release create v1.3.0` 附
+   dist/companion 打包 zip(说明中注明 v0.3.0↔1.2.0 对应);
+   TinyMidiKeys bump 1.3→**1.4** / versionCode 4→5(app/build.gradle:14-15)
+   → `tools/gradle-build.bat assembleDebug` → tag **v1.4** →
+   `gh release create v1.4` 附 APK。
+4. 双仓 README 互相指向,声明"独立可用,连接增强"。
+
+验收:
+- [ ] `gh release view v1.3.0 -R fanquanpp/MidiCompanion` 有 zip 资产;
+- [ ] `gh release view v1.4 -R fanquanpp/TinyMidiKeys` 有 APK 资产;
+- [ ] 新 APK / 新 exe 可从 Release 下载安装并过 §14.2/§14.7 验收;
+- [ ] Release 说明含 v0.3.0↔1.2.0 对应关系注记。
+
+### 14.10 风险与未验证项(如实)
+
+1. **本文档全部行号引用未经实现轮复核**——v3 轮教训(§13 末陈旧行号评审
+   条)同样适用:实现轮动手前按 §14.0 同款命令逐条复核,漂移则改文档。
+   (本轮评审已证实其必要性:两仓 HEAD 在设计轮与评审轮之间前移一次。)
+2. §14.2 单行宽度核算基于 dp 估算(按实测 560dpi 重算,余量 ~328dp),
+   **未经真机渲染实测**;若真机溢出,回退方案 = rollRow 拆两行**固定**
+   (行数恒 2,仍满足"不许动态增减行"),实现轮按截图裁决。
+3. §14.4 黑键骑缝几何涉及 _ensure_bg 大改,回归面宽(按压 overlay、
+   previewNote、音名、红点)——若工作量超预期,降级 = 保持整行块几何、
+   只换 4-stop 渐变 + 键缝 + 描边(JDXI 参数),立体感仍显著提升,如实登记。
+   上游色值以实际上游源码为准(本轮已从上游抓取核对:按压黑键渐变
+   QColor(80,80,80)→(40,40,40) 即 #505050→#282828,MIDDLE_C_COLOR
+   上游实值 "#d0473b" 与文档一致)。
+4. §14.5-6 画笔发声 300ms auto-off QTimer 与 GS 独占交互未实测——
+   ensure_gs 失败则静默不发声、不阻塞编辑(与 _preview_note 现状一致)。
+5. **§14.5-7 竞态(登记为已知行为)**:手机步进提交(_commit_group,
+   engine.py:219-232)按值删除与 [lo,hi) 相交的旧音符;用户拖拽中的
+   音符若被删除,松手 move_notes 静默 no-op、selection 残留陈旧元组。
+   缓解 = 提交路径后统一蒸馏 selection(§14.5-7);竞态本身不改语义。
+6. **门禁执行状态(如实)**:设计轮+评审轮已执行 `python
+   companion.py --selftest`(SELFTEST PASS,退出码 0)与
+   `QT_QPA_PLATFORM=offscreen python companion.py --smoke`(退出码 0,
+   靠 assert 无 PASS 字样);adb 实测设备 a5c4e730/密度 560/已装
+   versionCode 4;gh 实测远端/许可证/Release 资产。**未执行**:
+   gradle assembleDebug、真机安装新包、gh release create、真机复现
+   F2 症状(均属实现轮/F9 写操作,本轮只验证了可执行性前提)。
+7. 拍号 QComboBox(§14.1-5)仅改 UI 选择与 meta/标尺拍线分组展示,
+   engine.TIME_SIG 编辑语义本轮不动(如任务书未再要求,不扩)。
